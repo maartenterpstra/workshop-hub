@@ -1,3 +1,4 @@
+import { isAuthorOfAbstract } from "@/lib/reviewerConflicts";
 import { DEMO_ABSTRACT_ID } from "@/lib/demoAbstract";
 import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,6 +43,8 @@ interface AbstractRow {
   topicName: string;
   submitted_at: string;
   reviewers_confirmed_at: string | null;
+  submitted_by: string | null;
+  authorEmails: string[];
   assignments: AssignmentRow[];
 }
 
@@ -59,7 +62,7 @@ const AdminAssignments = () => {
         supabase
           .from("abstracts")
           .select(
-            "id, title, topic_id, submitted_at, reviewers_confirmed_at, topic:topics!abstracts_topic_id_fkey(name), assignments:review_assignments(id, reviewer_id, status)",
+            "id, title, topic_id, submitted_at, reviewers_confirmed_at, submitted_by, authors:abstract_authors(email), topic:topics!abstracts_topic_id_fkey(name), assignments:review_assignments(id, reviewer_id, status)",
           )
           .neq("id", DEMO_ABSTRACT_ID)
           .order("submitted_at", { ascending: false }),
@@ -95,6 +98,8 @@ const AdminAssignments = () => {
         topicName: a.topic?.name ?? "—",
         submitted_at: a.submitted_at,
         reviewers_confirmed_at: a.reviewers_confirmed_at,
+        submitted_by: a.submitted_by ?? null,
+        authorEmails: ((a.authors ?? []) as { email: string | null }[]).map((x) => x.email ?? "").filter(Boolean),
         assignments: a.assignments ?? [],
       })),
     );
@@ -288,7 +293,7 @@ const AdminAssignments = () => {
 
       {filtered.map((a) => {
         const assigned = new Set(a.assignments.map((x) => x.reviewer_id));
-        const candidates = reviewers.filter((r) => !assigned.has(r.id));
+        const candidates = reviewers.filter((r) => !assigned.has(r.id) && !isAuthorOfAbstract(r, a));
         const mismatch = a.assignments.filter(
           (x) => a.topic_id && !(reviewerById.get(x.reviewer_id)?.topicIds ?? []).includes(a.topic_id),
         ).length;
@@ -353,6 +358,9 @@ const AdminAssignments = () => {
                       <span className="text-xs text-muted-foreground">
                         ({loadPerReviewer.get(asn.reviewer_id) ?? 0})
                       </span>
+                      {r && isAuthorOfAbstract(r, a) && (
+                        <Badge variant="destructive" className="text-[10px]">Author conflict</Badge>
+                      )}
                       {asn.status !== "pending" && (
                         <Badge variant="secondary" className="text-[10px]">
                           {asn.status}
