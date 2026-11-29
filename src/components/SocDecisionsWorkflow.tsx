@@ -201,7 +201,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                         </td>
                         <td className="py-2 pr-2 font-semibold">{a.avgScore?.toFixed(2) ?? "—"}</td>
                         <td className="py-2 pr-2">
-                          <select className={selectCls} disabled={locked} value={d?.decision ?? ""}
+                          <select className={selectCls} disabled={locked || !isAdmin} value={d?.decision ?? ""}
                             onChange={(e) => saveDecision(a.id, { decision: e.target.value as Decision })}>
                             <option value="" disabled>Choose…</option>
                             {(Object.keys(LABEL) as Decision[]).map((k) => <option key={k} value={k}>{LABEL[k]}</option>)}
@@ -209,7 +209,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                           {d?.emailed_at && <Badge variant="outline" className="ml-1 mt-1">emailed</Badge>}
                         </td>
                         <td className="py-2">
-                          <Input disabled={locked || !d} defaultValue={d?.note ?? ""} placeholder="Optional"
+                          <Input disabled={locked || !d || !isAdmin} defaultValue={d?.note ?? ""} placeholder="Optional"
                             onBlur={(e) => d && e.target.value !== (d.note ?? "") && saveDecision(a.id, { note: e.target.value || null })} />
                         </td>
                       </tr>
@@ -231,7 +231,8 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                     <span className="block text-muted-foreground mb-1">Revision deadline (Amsterdam)</span>
                     <Input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} className="w-56" />
                   </label>
-                  <Button onClick={confirmAll} disabled={!allDecided || busy}><Lock className="h-4 w-4" />Confirm all decisions</Button>
+                  <Button onClick={confirmAll} disabled={!isAdmin || !allDecided || busy}><Lock className="h-4 w-4" />Confirm all decisions</Button>
+                  {!isAdmin && <span className="text-sm text-muted-foreground">Only admins set and confirm decisions.</span>}
                   {!allDecided && <span className="text-sm text-muted-foreground">Every active abstract needs a decision first.</span>}
                 </>
               )}
