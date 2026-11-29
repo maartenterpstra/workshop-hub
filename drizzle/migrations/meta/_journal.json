@@ -169,6 +169,13 @@
       "when": 1795777612935,
       "tag": "0023_mailbox_verification_rpcs",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795926240733,
+      "tag": "0024_soc_no_self_update",
+      "breakpoints": true
     }
   ]
 }
