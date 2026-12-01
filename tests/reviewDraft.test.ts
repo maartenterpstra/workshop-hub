@@ -26,3 +26,11 @@ describe("reviewState", () => {
   test("draft older than submit is ignored", () =>
     expect(reviewState("2026-12-11T10:00:00Z", "2026-12-10T10:00:00Z")).toBe("submitted"));
 });
+
+import { parseScoreKey } from "../src/lib/reviewDraft";
+describe("parseScoreKey", () => {
+  test("1–5 sets the score", () => { expect(parseScoreKey("1", null)).toBe(1); expect(parseScoreKey("5", 2)).toBe(5); });
+  test("0, 6, letters keep the current score", () => {
+    expect(parseScoreKey("0", 3)).toBe(3); expect(parseScoreKey("6", 3)).toBe(3); expect(parseScoreKey("a", null)).toBe(null);
+  });
+});

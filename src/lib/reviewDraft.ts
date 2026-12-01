@@ -25,3 +25,8 @@ export function reviewState(submittedAt: Date | string | null | undefined, draft
   if (s === null) return d === null ? "not_started" : "draft";
   return d !== null && d > s ? "submitted_with_draft" : "submitted";
 }
+
+/** A typed score counts only when it is a single digit 1–5; anything else keeps the current score. */
+export function parseScoreKey(key: string, current: number | null): number | null {
+  return /^[1-5]$/.test(key) ? Number(key) : current;
+}

@@ -1,6 +1,7 @@
 import AbstractFigures from "@/components/AbstractFigures";
 import { useEffect, useRef, useState } from "react";
 import { mergeDraft, pickDraft, reviewState } from "@/lib/reviewDraft";
+import ScoreInput from "@/components/ScoreInput";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -93,6 +94,9 @@ const Review = () => {
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
   const userId = user?.id;
+  const scoreRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const recRef = useRef<HTMLDivElement | null>(null);
+  const topRef = useRef<HTMLDivElement | null>(null);
   const isDemo = (a: Assignment) => a.abstract?.id === DEMO_ABSTRACT_ID;
 
   useEffect(() => {
@@ -284,13 +288,20 @@ const Review = () => {
   }
 
   return (
-    <div className="container max-w-4xl py-12 space-y-6">
+    <div ref={topRef} className="container max-w-4xl py-12 space-y-6">
       <div>
         <h1 className="text-3xl font-bold">Reviewer dashboard</h1>
         <p className="text-muted-foreground mt-2">
           {assignments.length} abstract{assignments.length === 1 ? "" : "s"} assigned. Authors are
           blinded. Abstracts appear here once the organisers have confirmed your review panel.
         </p>
+        {(() => {
+          const real = assignments.filter((x) => !isDemo(x));
+          const states = real.map((x) => reviewState(submittedAt[x.id], draftSavedAt[x.id]));
+          const sub = states.filter((st) => st === "submitted" || st === "submitted_with_draft").length;
+          const dr = states.filter((st) => st === "draft").length;
+          return real.length ? <p className="mt-2 text-sm font-medium">{sub} of {real.length} submitted · {dr} draft{dr === 1 ? "" : "s"}</p> : null;
+        })()}
         {reviewClosesAt && (
           <p className="mt-2 text-sm font-medium text-foreground">
             Reviews can be submitted and updated until {formatAmsterdam(reviewClosesAt)}.
@@ -347,7 +358,14 @@ const Review = () => {
                 </p>
               )}
             </CardHeader>
-            <CardContent className="space-y-6">
+            <CardContent
+              className="space-y-6"
+              onKeyDown={(e) => {
+                if (!(e.ctrlKey || e.metaKey)) return;
+                if (e.key.toLowerCase() === "s") { e.preventDefault(); if (!isDemo(a)) saveDraft(a.id, true); }
+                if (e.key === "Enter") { e.preventDefault(); submitReview(a); }
+              }}
+            >
               {a.abstract.file_path && (
                 <div className="flex items-center gap-2 rounded-md border p-3 text-sm bg-muted">
                   <FileText className="h-4 w-4" /> Abstract PDF
@@ -365,36 +383,49 @@ const Review = () => {
               <AbstractFigures paths={a.abstract.figure_paths} />
 
               <div className="grid gap-4 md:grid-cols-2">
-                {scoreFields.map((f) => (
+                {scoreFields.map((f, i) => (
                   <div key={f.key} className="space-y-1">
                     <Label>{f.label} (1–5)</Label>
-                    <Select
-                      value={d[f.key] ? String(d[f.key]) : ""}
-                      onValueChange={(v) => setField(a.id, { [f.key]: Number(v) } as any)}
+                    <ScoreInput
+                      ref={(el) => (scoreRefs.current[i] = el)}
+                      label={f.label}
+                      value={(d[f.key] as number | null) ?? null}
                       disabled={!open}
-                    >
-                      <SelectTrigger><SelectValue placeholder="Score…" /></SelectTrigger>
-                      <SelectContent>
-                        {[1, 2, 3, 4, 5].map((n) => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                      onChange={(v) => setField(a.id, { [f.key]: v } as any)}
+                      onAdvance={() => (i < scoreFields.length - 1 ? scoreRefs.current[i + 1]?.focus() : recRef.current?.querySelector("button")?.focus())}
+                    />
                   </div>
                 ))}
                 <div className="space-y-1">
                   <Label>Recommendation</Label>
-                  <Select
-                    value={d.recommendation ?? ""}
-                    onValueChange={(v) => setField(a.id, { recommendation: v as any })}
-                    disabled={!open}
+                  <div
+                    ref={recRef}
+                    role="radiogroup"
+                    aria-label="Recommendation"
+                    className="flex gap-2"
+                    onKeyDown={(e) => {
+                      if (!open) return;
+                      const k = e.key.toLowerCase();
+                      if (k === "o") setField(a.id, { recommendation: "accept_oral" });
+                      if (k === "r") setField(a.id, { recommendation: "reject" });
+                    }}
                   >
-                    <SelectTrigger><SelectValue placeholder="Choose…" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="accept_oral">Oral</SelectItem>
-                      <SelectItem value="reject">Reject</SelectItem>
-                    </SelectContent>
-                  </Select>
+                    {([["accept_oral", "Accept oral (O)"], ["reject", "Reject (R)"]] as const).map(([v, l]) => (
+                      <Button key={v} type="button" size="sm" role="radio" aria-checked={d.recommendation === v} disabled={!open}
+                        variant={d.recommendation === v ? "default" : "outline"} onClick={() => setField(a.id, { recommendation: v })}>
+                        {l}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
+                {(() => {
+                  const vals = scoreFields.map((f) => d[f.key] as number | null).filter((x): x is number => !!x);
+                  return vals.length ? (
+                    <p className="text-sm text-muted-foreground md:col-span-2">Your average: <strong className="text-foreground">{(vals.reduce((x, y) => x + y, 0) / vals.length).toFixed(1)}</strong> ({vals.length}/5 scored)</p>
+                  ) : null;
+                })()}
               </div>
+              <p className="text-xs text-muted-foreground">Tip: click in the first score box and type the five scores (e.g. 4 3 5 4 4), then O or R. Ctrl/⌘+S saves the draft, Ctrl/⌘+Enter submits.</p>
 
               <div className="space-y-3 rounded-md border p-4">
                 <div>
@@ -428,6 +459,14 @@ const Review = () => {
               <Button onClick={() => submitReview(a)} disabled={saving === a.id || !open}>
                 {saving === a.id ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving…</> : isDemo(a) ? "Try it (not saved)" : d.id ? "Update review" : "Submit review"}
               </Button>
+              {d.id && (() => {
+                const next = assignments.find((x) => x.id !== a.id && !isDemo(x) && reviewState(submittedAt[x.id], draftSavedAt[x.id]) !== "submitted");
+                return next ? (
+                  <Button variant="default" className="ml-2" onClick={() => { setActiveId(next.id); topRef.current?.scrollIntoView({ behavior: "smooth" }); }}>
+                    Next abstract to do →
+                  </Button>
+                ) : null;
+              })()}
               {!isDemo(a) && open && (
                 <Button variant="secondary" className="ml-2" onClick={() => saveDraft(a.id, true)}>
                   Save draft
