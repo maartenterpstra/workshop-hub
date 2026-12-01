@@ -1,3 +1,4 @@
+import { siteConfig } from "@/data/siteConfig";
 import { formatAbstractNumber } from "@/lib/abstractNumber";
 import EditAuthorsDialog from "@/components/EditAuthorsDialog";
 import ReviewFeedback from "@/components/ReviewFeedback";
@@ -173,7 +174,7 @@ const MyAbstracts = () => {
       {!submissionOpen && (
         <div className="flex items-center gap-2 rounded-md border border-border bg-muted p-4 text-sm text-muted-foreground">
           <LockKeyhole className="h-4 w-4" />
-          The submission period is closed. Your abstracts are now read-only.
+          The submission period is closed. Your abstracts are now read-only. Decisions will be communicated {siteConfig.abstractDecisionsOn}.
         </div>
       )}
 

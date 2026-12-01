@@ -22,6 +22,7 @@ const Submission = () => {
   const deadline = closesAt
     ? formatAmsterdam(closesAt)
     : siteConfig.abstractSubmissionDeadline;
+  const isClosed = !isOpen && new Date() > new Date(closesAt ?? siteConfig.abstractSubmissionDeadlineIso);
 
   return (
     <div className="py-16 px-4">
@@ -51,15 +52,17 @@ const Submission = () => {
             <strong className="text-foreground">
               {isOpen
                 ? "Submissions are now open!"
-                : `Submission opens ${siteConfig.callForAbstractsOpens}.`}
+                : isClosed
+                  ? "Abstract submission is closed."
+                  : `Submission opens ${siteConfig.callForAbstractsOpens}.`}
             </strong>{" "}
-            Deadline: {deadline}. Decisions communicated{" "}
+            {isClosed ? "Decisions will be communicated " : <>Deadline: {deadline}. Decisions communicated </>}
             {siteConfig.abstractDecisionsOn}.{" "}
-            <span className="block mt-2 text-foreground/90">
+            {!isClosed && <span className="block mt-2 text-foreground/90">
               Work that has been submitted to (or is under review at) another venue is welcome,
               provided it has <strong>not yet been presented by December 2026</strong>. Please disclose it on
               submission — this does not affect scoring.
-            </span>
+            </span>}
             <span className="block mt-2 text-foreground/90">
               All authors are invited to submit a full paper to the{" "}
               <a href={siteConfig.specialIssueUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">

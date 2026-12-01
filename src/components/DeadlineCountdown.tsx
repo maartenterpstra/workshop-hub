@@ -17,7 +17,7 @@ export default function DeadlineCountdown() {
   if (!left) {
     return (
       <div className="mt-6 inline-block rounded-xl border border-white/30 bg-white/10 px-4 py-3 text-sm text-white backdrop-blur-sm">
-        Abstract submission is closed — decisions on {siteConfig.abstractDecisionsOn}.
+        Abstract submission is closed — decisions {siteConfig.abstractDecisionsOn}.
       </div>
     );
   }
