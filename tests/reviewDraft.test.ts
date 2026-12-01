@@ -15,3 +15,14 @@ describe("mergeDraft", () => {
     expect(mergeDraft({ id: "r1" } as any, { id: "evil", feedback_tips: "t" } as any).id).toBe("r1");
   });
 });
+
+import { reviewState } from "../src/lib/reviewDraft";
+describe("reviewState", () => {
+  test("nothing saved", () => expect(reviewState(null, null)).toBe("not_started"));
+  test("draft only", () => expect(reviewState(null, "2026-12-10T10:00:00Z")).toBe("draft"));
+  test("submitted, no draft", () => expect(reviewState("2026-12-10T10:00:00Z", null)).toBe("submitted"));
+  test("draft newer than submit means unsaved changes", () =>
+    expect(reviewState("2026-12-10T10:00:00Z", "2026-12-11T10:00:00Z")).toBe("submitted_with_draft"));
+  test("draft older than submit is ignored", () =>
+    expect(reviewState("2026-12-11T10:00:00Z", "2026-12-10T10:00:00Z")).toBe("submitted"));
+});

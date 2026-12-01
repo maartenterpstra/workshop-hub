@@ -15,3 +15,13 @@ export function mergeDraft<T extends Record<string, unknown>>(base: T, draft: Re
   if (!draft) return base;
   return { ...base, ...pickDraft(draft) };
 }
+
+export type ReviewState = "not_started" | "draft" | "submitted" | "submitted_with_draft";
+
+/** Where a review stands: a draft only counts as pending changes when it is newer than the submitted review. */
+export function reviewState(submittedAt: Date | string | null | undefined, draftAt: Date | string | null | undefined): ReviewState {
+  const s = submittedAt ? new Date(submittedAt).getTime() : null;
+  const d = draftAt ? new Date(draftAt).getTime() : null;
+  if (s === null) return d === null ? "not_started" : "draft";
+  return d !== null && d > s ? "submitted_with_draft" : "submitted";
+}

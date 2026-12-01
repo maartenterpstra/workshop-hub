@@ -1,6 +1,6 @@
 import AbstractFigures from "@/components/AbstractFigures";
 import { useEffect, useRef, useState } from "react";
-import { mergeDraft, pickDraft } from "@/lib/reviewDraft";
+import { mergeDraft, pickDraft, reviewState } from "@/lib/reviewDraft";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -87,6 +87,7 @@ const Review = () => {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [activeId, setActiveId] = useState<string | null>(null);
   const [draftSavedAt, setDraftSavedAt] = useState<Record<string, Date>>({});
+  const [submittedAt, setSubmittedAt] = useState<Record<string, Date>>({});
   const dirty = useRef<Set<string>>(new Set());
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const draftsRef = useRef(drafts);
@@ -102,8 +103,11 @@ const Review = () => {
         .from("review_assignments")
         .select(`id, status, abstract:abstracts(id, abstract_number, title, background, methods, results, conclusion, file_path, figure_paths, topic:topics!abstracts_topic_id_fkey(name))`)
         .eq("reviewer_id", userId);
-      const { data: draftRows } = await supabase.from("review_drafts").select("assignment_id, draft").eq("reviewer_id", userId);
+      const { data: draftRows } = await supabase.from("review_drafts").select("assignment_id, draft, updated_at").eq("reviewer_id", userId);
       const savedDrafts = new Map((draftRows ?? []).map((r: any) => [r.assignment_id, r.draft]));
+      const nextDraftAt: Record<string, Date> = {};
+      for (const r of (draftRows ?? []) as any[]) nextDraftAt[r.assignment_id] = new Date(r.updated_at);
+      const nextSubmittedAt: Record<string, Date> = {};
 
       const rows = ((assigns ?? []) as any[]).filter((a) => a.status !== "declined_coi").filter((a) => !previewOnly || a.abstract?.id === DEMO_ABSTRACT_ID)
         .sort((x, y) => Number(x.abstract?.id === DEMO_ABSTRACT_ID) - Number(y.abstract?.id === DEMO_ABSTRACT_ID));
@@ -118,6 +122,7 @@ const Review = () => {
           .maybeSingle();
 
         enriched.push({ ...a, existingReview: existing ?? undefined });
+        if (existing?.submitted_at) nextSubmittedAt[a.id] = new Date(existing.submitted_at);
         nextDrafts[a.id] = existing
           ? {
               id: existing.id,
@@ -137,6 +142,8 @@ const Review = () => {
         nextDrafts[a.id] = mergeDraft(nextDrafts[a.id] as any, savedDrafts.get(a.id) as any) as ReviewRow;
       }
       setAssignments(enriched);
+      setDraftSavedAt(nextDraftAt);
+      setSubmittedAt(nextSubmittedAt);
       // Never overwrite what the reviewer is typing right now.
       setDrafts((prev) => ({ ...nextDrafts, ...Object.fromEntries([...dirty.current].filter((k) => prev[k]).map((k) => [k, prev[k]])) }));
       const { data: noteRows } = await supabase
@@ -166,6 +173,16 @@ const Review = () => {
     dirty.current.delete(aid);
     setDraftSavedAt((p) => ({ ...p, [aid]: new Date() }));
     if (manual) toast.success("Draft saved. You can submit later.");
+  };
+
+  const discardDraft = async (a: Assignment) => {
+    clearTimeout(timers.current[a.id]);
+    dirty.current.delete(a.id);
+    await supabase.from("review_drafts").delete().eq("assignment_id", a.id);
+    const e: any = a.existingReview;
+    if (e) setDrafts((p) => ({ ...p, [a.id]: mergeDraft({ ...emptyReview, id: e.id } as any, e) as ReviewRow }));
+    setDraftSavedAt((p) => { const n = { ...p }; delete n[a.id]; return n; });
+    toast.success("Changes discarded; the submitted review is shown.");
   };
 
   const setField = (aid: string, patch: Partial<ReviewRow>) => {
@@ -221,16 +238,21 @@ const Review = () => {
           `Tips: ${d.feedback_tips!.trim()}`,
         ].join("\n"),
         comments_for_soc: d.comments_for_soc,
+        submitted_at: new Date().toISOString(),
       };
-      const { error } = d.id
-        ? await supabase.from("reviews").update(payload).eq("id", d.id)
-        : await supabase.from("reviews").insert(payload);
+      const { data: saved, error } = d.id
+        ? await supabase.from("reviews").update(payload).eq("id", d.id).select("*").single()
+        : await supabase.from("reviews").insert(payload).select("*").single();
       if (error) throw error;
+      setDrafts((p) => ({ ...p, [a.id]: { ...p[a.id], id: saved.id } }));
+      setAssignments((xs) => xs.map((x) => (x.id === a.id ? { ...x, existingReview: saved as any } : x)));
+      setSubmittedAt((p) => ({ ...p, [a.id]: new Date(saved.submitted_at) }));
+      setDraftSavedAt((p) => { const n = { ...p }; delete n[a.id]; return n; });
       await supabase.from("review_assignments").update({ status: "done" }).eq("id", a.id);
       clearTimeout(timers.current[a.id]);
       dirty.current.delete(a.id);
       await supabase.from("review_drafts").delete().eq("assignment_id", a.id);
-      toast.success("Review saved.");
+      toast.success(d.id ? "Review updated." : "Review submitted. You can still change it until the deadline.");
     } catch (err: any) {
       toast.error(err.message ?? "Save failed.");
     } finally {
@@ -297,11 +319,11 @@ const Review = () => {
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Assigned abstracts">
           {assignments.map((a, i) => {
             const active = (activeId ?? assignments[0].id) === a.id;
-            const done = !!drafts[a.id]?.id;
+            const st = reviewState(submittedAt[a.id], draftSavedAt[a.id]);
             return (
               <Button key={a.id} role="tab" aria-selected={active} size="sm" variant={active ? "default" : "outline"} onClick={() => setActiveId(a.id)} className="max-w-xs">
                 <span className="truncate">{formatAbstractNumber(a.abstract.abstract_number, a.abstract.id)} · {a.abstract.title}</span>
-                <span className="ml-2 text-xs opacity-80">{isDemo(a) ? "practice" : done ? "submitted" : "to do"}</span>
+                <span className="ml-2 text-xs opacity-80">{isDemo(a) ? "practice" : st === "not_started" ? "to do" : st === "draft" ? "draft" : st === "submitted_with_draft" ? "submitted · changes" : "submitted"}</span>
               </Button>
             );
           })}
@@ -416,11 +438,26 @@ const Review = () => {
                   Decline review (conflict of interest / my own abstract)
                 </Button>
               )}
-              {!isDemo(a) && (
-                <p className="text-xs text-muted-foreground">
-                  {draftSavedAt[a.id] ? `Draft saved ${draftSavedAt[a.id].toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Your answers are saved as a private draft while you type."}
-                </p>
-              )}
+              {!isDemo(a) && (() => {
+                const st = reviewState(submittedAt[a.id], draftSavedAt[a.id]);
+                const t = (x: Date) => formatAmsterdam(x);
+                return (
+                  <div className="space-y-1 text-sm" aria-live="polite">
+                    <p className="font-medium">
+                      {st === "not_started" && "Not started — your answers are saved as a private draft while you type, and open on any device you sign in with."}
+                      {st === "draft" && `Draft last saved ${t(draftSavedAt[a.id])} — not submitted yet.`}
+                      {st === "submitted" && `Submitted ${t(submittedAt[a.id])}.`}
+                      {st === "submitted_with_draft" && `Submitted ${t(submittedAt[a.id])} · unsaved changes in draft, last saved ${t(draftSavedAt[a.id])}. Click "Update review" to apply them.`}
+                    </p>
+                    {d.id && open && reviewClosesAt && (
+                      <p className="text-xs text-muted-foreground">You can change this review until {formatAmsterdam(reviewClosesAt)}.</p>
+                    )}
+                    {st === "submitted_with_draft" && open && (
+                      <Button size="sm" variant="ghost" className="px-0" onClick={() => discardDraft(a)}>Discard changes</Button>
+                    )}
+                  </div>
+                );
+              })()}
             </CardContent>
           </Card>
         );
