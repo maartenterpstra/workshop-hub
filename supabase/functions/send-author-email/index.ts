@@ -149,7 +149,7 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
   if (resend && !only) return json({ error: "Resending requires one abstract." }, 400);
 
   let q = admin.from("abstract_decisions")
-    .select("abstract_id, decision, note, revision_due_at, emailed_at, abstract:abstracts(id, title, status, submitted_by, authors:abstract_authors(email))")
+    .select("abstract_id, decision, note, revision_due_at, emailed_at, decided_by, confirmed_by, abstract:abstracts(id, title, status, submitted_by, authors:abstract_authors(email))")
     .not("confirmed_at", "is", null);
   if (only) q = q.eq("abstract_id", only);
   if (!resend) q = q.is("emailed_at", null);
@@ -159,9 +159,13 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
   const slotMap = new Map((slots ?? []).map((s: any) => [s.abstract_id, s]));
 
   const items: any[] = [];
+  let skippedOwn = 0;
   for (const d of (decs ?? []) as any[]) {
     const a = d.abstract;
     if (!a || a.status === "withdrawn") continue;
+    // Nobody may accept their own work: skip if the caller, the decider or the confirmer is an author.
+    const { data: own } = await admin.rpc("is_own_abstract_any", { _abstract_id: a.id, _uids: [uid, d.decided_by, d.confirmed_by].filter(Boolean) });
+    if (own === true) { skippedOwn++; continue; }
     const slot = slotMap.get(d.abstract_id) as any;
     const kind = d.decision;
     const { data: sub } = await admin.auth.admin.getUserById(a.submitted_by);
@@ -176,7 +180,7 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
     const byKind: Record<string, number> = {};
     const samples: Record<string, { subject: string; body: string }> = {};
     for (const it of items) { byKind[it.kind] = (byKind[it.kind] ?? 0) + 1; samples[it.kind] ??= it.mail; }
-    return json({ abstracts: items.length, recipients: items.reduce((n, it) => n + it.recipients.length, 0), emails: items.reduce((n, it) => n + it.groups.length, 0), remaining: remainingBudget(await sentLast24h(admin), "bulk"), byKind, samples });
+    return json({ skippedOwn, abstracts: items.length, recipients: items.reduce((n, it) => n + it.recipients.length, 0), emails: items.reduce((n, it) => n + it.groups.length, 0), remaining: remainingBudget(await sentLast24h(admin), "bulk"), byKind, samples });
   }
 
   let sent = 0, failed = 0, skipped = 0;
@@ -202,5 +206,5 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
       await admin.from("abstracts").update({ status }).eq("id", it.a.id);
     }
   }
-  return json({ sent, failed, skipped, remaining: budget, abstracts: items.length });
+  return json({ sent, failed, skipped, skippedOwn, remaining: budget, abstracts: items.length });
 }

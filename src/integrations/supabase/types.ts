@@ -833,6 +833,10 @@ export type Database = {
           title: string
         }[]
       }
+      is_own_abstract_any: {
+        Args: { _abstract_id: string; _uids: string[] }
+        Returns: boolean
+      }
       mailbox_confirm: {
         Args: { _email: string; _token_hash: string; _user_id: string }
         Returns: boolean

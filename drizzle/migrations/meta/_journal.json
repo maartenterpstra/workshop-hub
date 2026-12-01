@@ -204,6 +204,20 @@
       "when": 1796164090454,
       "tag": "0028_review_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796165051660,
+      "tag": "0029_block_self_decisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796165077043,
+      "tag": "0030_is_own_abstract_any",
+      "breakpoints": true
     }
   ]
 }
