@@ -24,6 +24,7 @@ export type Database = {
           is_presenting: boolean
           name: string
         }
+        ComputedFields: never
         Insert: {
           abstract_id: string
           affiliation?: string | null
@@ -71,6 +72,7 @@ export type Database = {
           note: string | null
           revision_due_at: string | null
         }
+        ComputedFields: never
         Insert: {
           abstract_id: string
           confirmed_at?: string | null
@@ -120,6 +122,7 @@ export type Database = {
           prior_venue: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           abstract_id: string
           ai_use?: string
@@ -178,6 +181,7 @@ export type Database = {
           updated_at: string
           word_count: number | null
         }
+        ComputedFields: never
         Insert: {
           abstract_number?: number | null
           background?: string | null
@@ -256,6 +260,7 @@ export type Database = {
           submission_opens_at: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           debug_mode?: boolean
           id?: boolean
@@ -288,6 +293,7 @@ export type Database = {
           status: string
           subject: string
         }
+        ComputedFields: never
         Insert: {
           abstract_id?: string | null
           error?: string | null
@@ -338,6 +344,7 @@ export type Database = {
           unsubscribe_token: string
           unsubscribed_at: string | null
         }
+        ComputedFields: never
         Insert: {
           consent_at?: string
           created_at?: string
@@ -370,6 +377,7 @@ export type Database = {
           must_change_password: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           affiliation?: string | null
           created_at?: string
@@ -399,6 +407,7 @@ export type Database = {
           reviewer_id: string
           status: Database["public"]["Enums"]["assignment_status"]
         }
+        ComputedFields: never
         Insert: {
           abstract_id: string
           assigned_at?: string
@@ -439,6 +448,7 @@ export type Database = {
           reviewer_id: string
           topic_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -468,6 +478,7 @@ export type Database = {
           reviewer_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           assignment_id: string
           notes?: string | null
@@ -510,6 +521,7 @@ export type Database = {
           score_technical: number | null
           submitted_at: string
         }
+        ComputedFields: never
         Insert: {
           assignment_id: string
           comments_for_authors?: string | null
@@ -568,6 +580,7 @@ export type Database = {
           start_time: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           abstract_id: string
           end_time?: string | null
@@ -603,6 +616,31 @@ export type Database = {
           },
         ]
       }
+      soc_members: {
+        Row: {
+          created_at: string
+          email: string
+          id: string
+          name: string
+          sessions: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+          id?: string
+          name: string
+          sessions?: string[]
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: string
+          name?: string
+          sessions?: string[]
+        }
+        Relationships: []
+      }
       submission_errors: {
         Row: {
           created_at: string
@@ -614,6 +652,7 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           file_size?: number | null
@@ -643,6 +682,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_order?: number
@@ -664,6 +704,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -695,6 +736,7 @@ export type Database = {
           topic_name: string | null
           word_count: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "abstracts_topic_id_fkey"
@@ -708,7 +750,7 @@ export type Database = {
     }
     Functions: {
       admin_declined_reviews: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           abstract_id: string
           abstract_number: number
@@ -721,7 +763,7 @@ export type Database = {
         }[]
       }
       admin_reviewer_status: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           assigned: number
           email: string
@@ -732,7 +774,10 @@ export type Database = {
           reviewer_id: string
         }[]
       }
-      complete_password_change: { Args: never; Returns: undefined }
+      complete_password_change: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       decline_review: {
         Args: { _assignment_id: string; _reason?: string }
         Returns: undefined
@@ -746,7 +791,7 @@ export type Database = {
         }[]
       }
       get_public_schedule: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           authors: string
           end_time: string
@@ -766,8 +811,11 @@ export type Database = {
         Args: { _email: string; _token_hash: string; _user_id: string }
         Returns: boolean
       }
-      my_coauthor_count: { Args: never; Returns: number }
-      my_mailbox_verified: { Args: never; Returns: boolean }
+      my_coauthor_count: { Args: Record<PropertyKey, never>; Returns: number }
+      my_mailbox_verified: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       reassign_review: {
         Args: { _assignment_id: string; _reviewer_id?: string }
         Returns: string
