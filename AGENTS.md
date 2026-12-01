@@ -7,3 +7,4 @@
 - Abstract PDFs are shown in PdfViewerDialog by drawing pages with pdfjs-dist onto canvases, not an iframe — browsers often block built-in PDF viewers inside embedded frames.
 - Reviewers are never assigned to abstracts they submitted or are listed on by email: enforced by trg_guard_reviewer_not_author, with unconfirmed conflicts auto-swapped when authors are saved — the panel stays independent.
 - SOC emails go only to addresses in soc_members via the admin-only send-soc-email function, always CC m.maspero@umcutrecht.nl, attachments from the private soc-files bucket via signed links — keeps committee mail separate from author mail and the shared budget.
+- Unsubmitted reviewer answers autosave to review_drafts (own rows only) and are deleted on submit; drafts never count as reviews — SOC scores and exports read only reviews. Review page reloads on user id change only, so session refreshes on tab focus don't wipe typing.

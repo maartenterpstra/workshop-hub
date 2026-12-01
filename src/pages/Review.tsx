@@ -1,5 +1,6 @@
 import AbstractFigures from "@/components/AbstractFigures";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { mergeDraft, pickDraft } from "@/lib/reviewDraft";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -85,16 +86,24 @@ const Review = () => {
   const [saving, setSaving] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [draftSavedAt, setDraftSavedAt] = useState<Record<string, Date>>({});
+  const dirty = useRef<Set<string>>(new Set());
+  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const draftsRef = useRef(drafts);
+  draftsRef.current = drafts;
+  const userId = user?.id;
   const isDemo = (a: Assignment) => a.abstract?.id === DEMO_ABSTRACT_ID;
 
   useEffect(() => {
-    if (!user) { setLoading(false); return; }
+    if (!userId) { setLoading(false); return; }
     const previewOnly = !submissionClosed && !debug;
     (async () => {
       const { data: assigns } = await supabase
         .from("review_assignments")
         .select(`id, status, abstract:abstracts(id, abstract_number, title, background, methods, results, conclusion, file_path, figure_paths, topic:topics!abstracts_topic_id_fkey(name))`)
-        .eq("reviewer_id", user.id);
+        .eq("reviewer_id", userId);
+      const { data: draftRows } = await supabase.from("review_drafts").select("assignment_id, draft").eq("reviewer_id", userId);
+      const savedDrafts = new Map((draftRows ?? []).map((r: any) => [r.assignment_id, r.draft]));
 
       const rows = ((assigns ?? []) as any[]).filter((a) => a.status !== "declined_coi").filter((a) => !previewOnly || a.abstract?.id === DEMO_ABSTRACT_ID)
         .sort((x, y) => Number(x.abstract?.id === DEMO_ABSTRACT_ID) - Number(y.abstract?.id === DEMO_ABSTRACT_ID));
@@ -125,21 +134,46 @@ const Review = () => {
               feedback_tips: existing.feedback_tips ?? "",
             }
           : { ...emptyReview };
+        nextDrafts[a.id] = mergeDraft(nextDrafts[a.id] as any, savedDrafts.get(a.id) as any) as ReviewRow;
       }
       setAssignments(enriched);
-      setDrafts(nextDrafts);
+      // Never overwrite what the reviewer is typing right now.
+      setDrafts((prev) => ({ ...nextDrafts, ...Object.fromEntries([...dirty.current].filter((k) => prev[k]).map((k) => [k, prev[k]])) }));
       const { data: noteRows } = await supabase
-        .from("reviewer_notes").select("assignment_id, notes").eq("reviewer_id", user.id);
+        .from("reviewer_notes").select("assignment_id, notes").eq("reviewer_id", userId);
       setNotes(Object.fromEntries((noteRows ?? []).map((n) => [n.assignment_id, n.notes ?? ""])));
       setLoading(false);
     })();
-  }, [user, submissionClosed, debug]);
+    // Reload only when a different person signs in, not on a session refresh (tab switch).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, submissionClosed, debug]);
 
   const [pdf, setPdf] = useState<{ path: string; title: string; number?: string } | null>(null);
   const openAbstractPdf = (filePath: string, title: string, number?: string) => setPdf({ path: filePath, title, number });
 
-  const setField = (aid: string, patch: Partial<ReviewRow>) =>
+  const saveDraft = async (aid: string, manual = false) => {
+    clearTimeout(timers.current[aid]);
+    const a = assignments.find((x) => x.id === aid);
+    if (!userId || !a || isDemo(a)) { if (manual) toast.info("This example is not saved."); return; }
+    if (!reviewOpen) return;
+    if (!manual && !dirty.current.has(aid)) return;
+    const d = draftsRef.current[aid];
+    if (!d) return;
+    const { error } = await supabase.from("review_drafts").upsert({
+      assignment_id: aid, reviewer_id: userId, draft: pickDraft(d as any) as any, updated_at: new Date().toISOString(),
+    });
+    if (error) { toast.error("Draft could not be saved."); return; }
+    dirty.current.delete(aid);
+    setDraftSavedAt((p) => ({ ...p, [aid]: new Date() }));
+    if (manual) toast.success("Draft saved. You can submit later.");
+  };
+
+  const setField = (aid: string, patch: Partial<ReviewRow>) => {
+    dirty.current.add(aid);
     setDrafts((prev) => ({ ...prev, [aid]: { ...prev[aid], ...patch } }));
+    clearTimeout(timers.current[aid]);
+    timers.current[aid] = setTimeout(() => saveDraft(aid), 2000);
+  };
 
   const saveNotes = async (aid: string) => {
     if (!user || assignments.find((x) => x.id === aid && isDemo(x))) return;
@@ -193,6 +227,9 @@ const Review = () => {
         : await supabase.from("reviews").insert(payload);
       if (error) throw error;
       await supabase.from("review_assignments").update({ status: "done" }).eq("id", a.id);
+      clearTimeout(timers.current[a.id]);
+      dirty.current.delete(a.id);
+      await supabase.from("review_drafts").delete().eq("assignment_id", a.id);
       toast.success("Review saved.");
     } catch (err: any) {
       toast.error(err.message ?? "Save failed.");
@@ -346,14 +383,14 @@ const Review = () => {
                   <div key={f.key} className="space-y-1">
                     <Label>{f.label}</Label>
                     <p className="text-xs text-muted-foreground">{f.hint}</p>
-                    <Textarea disabled={!open} rows={2} maxLength={2000} value={d[f.key] ?? ""} onChange={(e) => setField(a.id, { [f.key]: e.target.value } as any)} />
+                    <Textarea disabled={!open} rows={2} maxLength={2000} value={d[f.key] ?? ""} onChange={(e) => setField(a.id, { [f.key]: e.target.value } as any)} onBlur={() => saveDraft(a.id)} />
                   </div>
                 ))}
               </div>
               <div className="space-y-1">
                 <Label>Confidential comments to chairs</Label>
                 <p className="text-xs text-muted-foreground">Only visible to the scientific committee.</p>
-                <Textarea disabled={!open} rows={3} value={d.comments_for_soc ?? ""} onChange={(e) => setField(a.id, { comments_for_soc: e.target.value })} />
+                <Textarea disabled={!open} rows={3} value={d.comments_for_soc ?? ""} onChange={(e) => setField(a.id, { comments_for_soc: e.target.value })} onBlur={() => saveDraft(a.id)} />
               </div>
               <div className="space-y-1">
                 <Label>Personal notes</Label>
@@ -369,10 +406,20 @@ const Review = () => {
               <Button onClick={() => submitReview(a)} disabled={saving === a.id || !open}>
                 {saving === a.id ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving…</> : isDemo(a) ? "Try it (not saved)" : d.id ? "Update review" : "Submit review"}
               </Button>
+              {!isDemo(a) && open && (
+                <Button variant="secondary" className="ml-2" onClick={() => saveDraft(a.id, true)}>
+                  Save draft
+                </Button>
+              )}
               {!isDemo(a) && !d.id && (
                 <Button variant="outline" className="ml-2" onClick={() => declineReview(a)}>
                   Decline review (conflict of interest / my own abstract)
                 </Button>
+              )}
+              {!isDemo(a) && (
+                <p className="text-xs text-muted-foreground">
+                  {draftSavedAt[a.id] ? `Draft saved ${draftSavedAt[a.id].toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Your answers are saved as a private draft while you type."}
+                </p>
               )}
             </CardContent>
           </Card>

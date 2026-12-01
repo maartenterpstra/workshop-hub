@@ -441,6 +441,36 @@ export type Database = {
           },
         ]
       }
+      review_drafts: {
+        Row: {
+          assignment_id: string
+          draft: NonNullable<Json>
+          reviewer_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          assignment_id: string
+          draft?: NonNullable<Json>
+          reviewer_id: string
+          updated_at?: string
+        }
+        Update: {
+          assignment_id?: string
+          draft?: NonNullable<Json>
+          reviewer_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "review_drafts_assignment_id_fkey"
+            columns: ["assignment_id"]
+            isOneToOne: true
+            referencedRelation: "review_assignments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reviewer_expertise: {
         Row: {
           created_at: string
