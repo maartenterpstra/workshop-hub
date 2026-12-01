@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
+import { remainingBudget, sentLast24h } from "../_shared/emailBudget.ts";
 
 const RecordSchema = z.object({
   firstName: z.string().min(1).max(200),
@@ -57,6 +58,14 @@ Deno.serve(async (req) => {
   }
   const { reviewers } = parsed.data;
 
+  // Every record can trigger one invitation or reset email: keep within the shared daily budget.
+  const budget = remainingBudget(await sentLast24h(admin), "bulk");
+  if (reviewers.length > budget) {
+    return json({ error: `Daily email limit: at most ${budget} reviewers can be imported now` }, 429);
+  }
+  const logMail = (to: string, ok: boolean, subject: string) =>
+    admin.from("email_log").insert({ sent_by: userData.user.id, recipient_email: to, subject, kind: "reviewer_invite", status: ok ? "sent" : "failed" });
+
   const { data: topicRows, error: topicErr } = await admin.from("topics").select("id, name");
   if (topicErr) return json({ error: topicErr.message }, 500);
   const topicIdByName = new Map((topicRows ?? []).map((t) => [t.name, t.id as string]));
@@ -81,6 +90,7 @@ Deno.serve(async (req) => {
         },
       );
 
+      await logMail(email, !createErr, "Reviewer invitation");
       if (createErr) {
         // Already exists -> look the user up instead of creating a duplicate
         const { data: list } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
@@ -102,6 +112,7 @@ Deno.serve(async (req) => {
         const { error: recoveryErr } = await asCaller.auth.resetPasswordForEmail(email, {
           redirectTo: "https://aiinrt.org/set-password",
         });
+        await logMail(email, !recoveryErr, "Reviewer password setup");
         if (recoveryErr) errors.push(`${email}: password reset email could not be sent`);
         updated++;
       } else {
