@@ -6,3 +6,4 @@
 - Abstract status and SOC decisions are admin-only (RLS + trg_guard_abstract_status), admins included on their own abstracts; SOC only advises and moves sessions on others' abstracts — the two admins decide.
 - Abstract PDFs are shown in PdfViewerDialog by drawing pages with pdfjs-dist onto canvases, not an iframe — browsers often block built-in PDF viewers inside embedded frames.
 - Reviewers are never assigned to abstracts they submitted or are listed on by email: enforced by trg_guard_reviewer_not_author, with unconfirmed conflicts auto-swapped when authors are saved — the panel stays independent.
+- SOC emails go only to addresses in soc_members via the admin-only send-soc-email function, always CC m.maspero@umcutrecht.nl, attachments from the private soc-files bucket via signed links — keeps committee mail separate from author mail and the shared budget.

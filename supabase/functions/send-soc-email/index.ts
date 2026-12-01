@@ -34,22 +34,15 @@ Deno.serve(async (req) => {
     const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
     if (!LOVABLE_API_KEY || !RESEND_API_KEY) throw new Error("Email service is not configured.");
     const url = Deno.env.get("SUPABASE_URL")!;
-    const oneOff = Deno.env.get("SOC_ONE_OFF_TOKEN");
-    let uid: string | null = null;
     const admin0 = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    if (oneOff && oneOff.length >= 32 && req.headers.get("x-one-off-token") === oneOff) {
-      const { data: u } = await admin0.from("user_roles").select("user_id").eq("role", "admin").limit(1);
-      uid = u?.[0]?.user_id ?? null;
-    } else {
     const auth = req.headers.get("Authorization");
     if (!auth?.startsWith("Bearer ")) return json({ error: "Unauthorized." }, 401);
     const caller = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } });
     const { data: claims, error: cErr } = await caller.auth.getClaims(auth.replace("Bearer ", ""));
     if (cErr || !claims?.claims) return json({ error: "Unauthorized." }, 401);
-    uid = claims.claims.sub as string;
+    const uid = claims.claims.sub as string;
     const { data: roles } = await admin0.from("user_roles").select("role").eq("user_id", uid).eq("role", "admin");
     if (!roles?.length) return json({ error: "Forbidden." }, 403);
-    }
     const admin = admin0;
 
     let raw: unknown;
