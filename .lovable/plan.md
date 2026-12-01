@@ -6,12 +6,12 @@
 |---|---|---|
 | S1 Segmentation & Registration | stine.korreman@clin.au.dk, mauricio.reyes3@unibe.ch, eliana.vasquezosorio@manchester.ac.uk | S1 PDF (12.9 MB) |
 | S2 Reconstruction & Synthesis | christian.jamtheimgustafsson@skane.se, j.sonke@nki.nl | S2 PDF (11.5 MB) |
-| S3 Foundation Models, Explainability & Uncertainty | ana.barragan@uclouvain.be, M.L.Terpstra-5@umcutrecht.nl | S3 PDF (9.9 MB) |
+| S3 Foundation Models, Explainability & Uncertainty | ana.barragan@uclouvain.be, M.L.Terpstra-5@umcutrecht.nl, jpascau@ing.uc3m.es | S3 PDF (9.9 MB) |
 | S4 Dose & Adaptive Workflows | steve.jiang@utsouthwestern.edu, guillaume.landry@med.uni-muenchen.de, M.L.Terpstra-5@umcutrecht.nl | S4 PDF (7.4 MB) |
 | S5 Clinical Predictions & Outcomes | fiorino.claudio@hsr.it, p.m.a.van.ooijen@umcg.nl | S5 PDF (5.8 MB) |
 | S6 Implementation, QA & Ethics | wouter.vanelmpt@maastro.nl, C.A.T.vandenBerg@umcutrecht.nl, barbara.knaeusl@meduniwien.ac.at | S6 PDF (7.9 MB) |
 
-"Nico vd Berg" is matched to C.A.T. van den Berg (Cornelis). Javier Pascau, Marry van den Heuvel-Eibrink and Geert Janssens chair no session, so they get no bundle.
+"Nico vd Berg" is matched to C.A.T. van den Berg (Cornelis). Javier Pascau is added to S3. Marry van den Heuvel-Eibrink and Geert Janssens chair no session, so they get no bundle.
 
 ## 2. Send the bundles
 
