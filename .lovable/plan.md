@@ -20,7 +20,7 @@ Both files are from Radiotherapiegroep, Arnhem/Deventer, sent after the deadline
 
 - Title, the four section texts and the word count come from the documents.
 - Upload the anonymised PDF and the figures (Distance: 2, Rectum: 1) to the private abstracts storage. Mark the PDF as anonymity-checked.
-- Insert both as `submitted` under the owning account (see the open question), with the next abstract numbers, as a one-off admin data load. The closed window stays closed for everyone else.
+- Owner: each first author's existing account if one exists (Myrna van den Pol for Distance-to-target, Suzanne de Vette for Rectum workflow, matched by email or name); otherwise Matteo's admin account until they sign up. Insert both as `submitted` with the next abstract numbers, as a one-off admin data load. The closed window stays closed for everyone else.
 - Assign 5 reviewers each: topic match first, lowest workload, never an author. The author guard applies.
 
 ## Technical details
