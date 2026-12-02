@@ -232,6 +232,13 @@
       "when": 1796166032171,
       "tag": "0032_backup_reviewers",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796253084800,
+      "tag": "0033_reviewer_role_mailbox_proof_and_declined_reviews",
+      "breakpoints": true
     }
   ]
 }

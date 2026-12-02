@@ -102,6 +102,18 @@ Deno.serve(async (req) => {
           continue;
         }
         userId = existing.id;
+        // An existing account may have been registered by someone else with this address.
+        // Only grant reviewer access once that account has proven it owns the mailbox.
+        const { data: verified } = await admin.rpc("mailbox_verified_for", {
+          _user_id: userId,
+          _email: email,
+        });
+        if (verified !== true) {
+          errors.push(
+            `${email}: existing account has not confirmed its mailbox; reviewer access not granted`,
+          );
+          continue;
+        }
         const { error: rotateErr } = await admin.auth.admin.updateUserById(userId, {
           password: randomPassword(),
         });

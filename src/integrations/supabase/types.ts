@@ -845,6 +845,10 @@ export type Database = {
         Args: { _email: string; _token_hash: string; _user_id: string }
         Returns: boolean
       }
+      mailbox_verified_for: {
+        Args: { _email: string; _user_id: string }
+        Returns: boolean
+      }
       my_coauthor_count: { Args: Record<PropertyKey, never>; Returns: number }
       my_mailbox_verified: {
         Args: Record<PropertyKey, never>
