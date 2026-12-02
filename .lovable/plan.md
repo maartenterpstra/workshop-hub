@@ -1,12 +1,29 @@
-# Clarify the deadlines on the SOC page
+# Decision emails: no revision round, first author gets feedback and scores
 
-The "Revision deadline (Amsterdam)" field on the SOC page sets when authors told to revise must send their updated abstract (default 8 January 2027). It is not the reviewer deadline. The reviewer deadline is already 15 December 2026, 12:00 Amsterdam time, everywhere it is used.
+## What changes for the SOC
+- Remove the "Revise" decision and the "Revision deadline (Amsterdam)" field from the SOC page. The only choices left are **Accept (talk)** and **Reject**.
+- The review deadline stays 15 December 2026, 12:00 Amsterdam time. Decision emails can only be sent after that.
 
-## Changes
-1. Rename the field to "Author revision deadline (Amsterdam)" and add a short hint under it: "For abstracts marked Revise. Sent to authors in the decision email."
-2. Next to it, show the reviewer deadline as read-only text: "Reviewer deadline: 15 December 2026, 12:00 (Amsterdam)", taken from the same saved setting the review page uses.
-3. Keep the author revision default at 8 January 2027, 12:00. No decisions have been confirmed yet, so no author has received a date.
+## What the first author receives
+- One email per abstract, sent **only to the first author**: the author listed first, or the submitting account if no author has an email. Co-authors get no email.
+- The email contains:
+  - the decision (accepted talk with session and time, or not accepted)
+  - the optional note from the committee
+  - the **average score per criterion** over all reviewers who submitted (novelty, technical quality, methods, reproducibility, relevance, fit to session), plus the overall average and how many reviewers scored it
+  - all reviewer feedback bundled and anonymous ("Reviewer 1, 2, …")
+- The author can also see the decision on their My Abstracts page, as now. The page will no longer show any "revise before…" text.
+
+## Email budget
+- Emails are already one per abstract, so this change doesn't lower the count: about 93 emails for 93 abstracts. The extra copies to co-authors that this removes went in the same message, so they never used up extra sends.
+- The daily cap allows about 85 bulk emails, so the last few go out the next day. The dry-run preview shows how many will be sent now and how many wait. Nothing is sent without your confirmation.
 
 ## Technical details
-- `src/components/SocDecisionsWorkflow.tsx`: change the label text, add the hint, and read `reviewClosesAt` from `useAppConfig()`. Format it with the existing Amsterdam date formatter.
-- No database or email changes.
+- `supabase/functions/send-author-email`, decision mode:
+  - recipient = email of `abstract_authors` with the lowest `author_order` that has a valid email, otherwise the submitter's email
+  - drop the `revise` branch and `revision_due_at`
+  - average each score column over the `reviews` rows of non-declined assignments, rounded to one decimal place
+  - the dry run shows a sample email and the recipient count
+- `src/components/SocDecisionsWorkflow.tsx`: drop `revise` from the decision options and remove the deadline input. Confirming a decision no longer writes `revision_due_at`.
+- `src/pages/MyAbstracts.tsx` and `src/pages/Submit.tsx`: remove the revision-window logic and "Revise abstract" button. Leave the database column in place, marked as deprecated.
+- Add a small test in `tests/` for choosing the first author and for the average-score calculation.
+- Update the AGENTS.md rule: decision emails go to the first author only, with averaged scores and bundled feedback, and there is no revision round.
