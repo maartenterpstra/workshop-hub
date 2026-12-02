@@ -11,7 +11,7 @@ const json = (b: unknown, status = 200) =>
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-const html = (body: string) => `<!doctype html>
+const html = (body: string, sender = "the AIinRT2027 organizers") => `<!doctype html>
 <html><body style="margin:0;padding:0;background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
   <div style="max-width:600px;margin:0 auto;padding:24px;">
     <div style="border-bottom:3px solid #005EB8;padding-bottom:12px;">
@@ -19,7 +19,7 @@ const html = (body: string) => `<!doctype html>
     </div>
     <div style="font-size:14px;color:#374151;line-height:1.6;margin-top:24px;white-space:pre-wrap;">${esc(body)}</div>
     <p style="font-size:12px;color:#6b7280;line-height:1.6;margin-top:24px;">
-      This message was sent by the AIinRT2027 organizers. Questions? Reply to m.maspero@umcutrecht.nl.<br/>
+      This message was sent by ${esc(sender)} on behalf of the AIinRT2027 organizers. Questions? Reply to m.maspero@umcutrecht.nl.<br/>
       You received this email because you are listed as an author of an abstract submitted to the AIinRT2027 workshop.
     </p>
   </div>
@@ -59,6 +59,13 @@ Deno.serve(async (req) => {
     if (abstractId !== null && (typeof abstractId !== "string" || !/^[0-9a-f-]{36}$/i.test(abstractId)))
       return json({ error: "abstractId must be a UUID." }, 400);
 
+    // Accountability: every custom message names the sending admin, replies go to them,
+    // and the organizer mailbox gets a blind copy so no admin can mail authors unseen.
+    const { data: prof } = await admin.from("profiles").select("full_name, email").eq("id", uid).maybeSingle();
+    const senderEmail = isEmail(String(prof?.email ?? "")) ? String(prof!.email) : null;
+    const senderName = String(prof?.full_name || senderEmail || "an AIinRT2027 admin").replace(/[\r\n]+/g, " ").slice(0, 120);
+    const OVERSIGHT = "m.maspero@umcutrecht.nl";
+
     let q = admin.from("abstracts").select("id, title, status, submitted_by, authors:abstract_authors(email)").neq("id", "00000000-0000-4000-a000-000000000001");
     if (abstractId) q = q.eq("id", abstractId);
     else if (!includeWithdrawn) q = q.neq("status", "withdrawn");
@@ -87,7 +94,9 @@ Deno.serve(async (req) => {
       const r = await fetch(`${GATEWAY_URL}/emails`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${LOVABLE_API_KEY}`, "X-Connection-Api-Key": RESEND_API_KEY },
-        body: JSON.stringify({ from: FROM_ADDRESS, to: j.to, subject: subj, html: html(body.replaceAll("{title}", safeTitle)) }),
+        body: JSON.stringify({ from: FROM_ADDRESS, to: j.to, subject: subj, html: html(body.replaceAll("{title}", safeTitle), senderName),
+          ...(senderEmail ? { reply_to: senderEmail } : {}),
+          ...(j.to.some((t) => t.toLowerCase() === OVERSIGHT) ? {} : { bcc: [OVERSIGHT] }) }),
       });
       let error: string | null = null;
       if (r.ok) sent++;
