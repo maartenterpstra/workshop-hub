@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { averageScores, firstAuthorEmail } from "../_shared/decisionMail.ts";
 import { groupRecipients, remainingBudget, sentLast24h } from "../_shared/emailBudget.ts";
 
 const FROM_ADDRESS = "AIinRT2027 <abstracts@aiinrt.org>";
@@ -123,23 +124,24 @@ const SESSIONS: Record<string, string> = {
   S5: "S5 Clinical Predictions & Outcomes (Day 2, 2 April 2027)",
   S6: "S6 Implementation, QA & Ethics (Day 2, 2 April 2027)",
 };
-const STATUS: Record<string, string> = { oral: "accepted_oral", reject: "rejected", revise: "submitted" };
+const STATUS: Record<string, string> = { oral: "accepted_oral", reject: "rejected", };
 
-function decisionEmail(kind: string, title: string, slot: any, note: string | null, dueAt: string | null, feedback: any[] = []) {
+function decisionEmail(kind: string, title: string, slot: any, note: string | null, feedback: any[] = [], scores?: ReturnType<typeof averageScores>) {
   const t = `"${title}"`;
-  const fmtDue = dueAt ? new Date(dueAt).toLocaleString("en-GB", { timeZone: "Europe/Amsterdam", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " (Amsterdam time)" : "";
   let subject = "", body = "";
   if (kind === "oral") {
     subject = `AIinRT2027: your abstract is accepted for an oral presentation`;
     body = `Dear authors,\n\nWe are pleased to inform you that your abstract ${t} has been accepted for an ORAL presentation at AIinRT2027 (1–2 April 2027, Utrecht).\n\nSession: ${SESSIONS[slot?.session_id] ?? "to be confirmed"}\nTime: ${slot?.start_time ? `${slot.start_time}–${slot.end_time}` : "to be confirmed"}\nFormat: 9 minutes presentation + 3 minutes discussion.\n\nPlease make sure the presenting author registers for the workshop: https://aiinrt.org/registration`;
-  } else if (kind === "revise") {
-    subject = `AIinRT2027: minor revision requested for your abstract`;
-    body = `Dear authors,\n\nThe Scientific Organizing Committee would like to accept your abstract ${t} after minor revisions.\n\nPlease sign in at https://aiinrt.org/my-abstracts and update your abstract${fmtDue ? ` before ${fmtDue}` : ""}.`;
   } else {
     subject = `AIinRT2027: decision on your abstract`;
     body = `Dear authors,\n\nThank you for submitting your abstract ${t} to AIinRT2027. After careful peer review, the Scientific Organizing Committee regrets that it could not be included in the programme this year.\n\nWe would be delighted to welcome you at the workshop: https://aiinrt.org/registration`;
   }
   if (note?.trim()) body += `\n\nNote from the committee:\n${note.trim()}`;
+  if (scores && scores.per.length) {
+    body += `\n\nAverage reviewer scores (1–5, ${scores.reviewers} reviewer${scores.reviewers === 1 ? "" : "s"}):`;
+    for (const p of scores.per) body += `\n- ${p.label}: ${p.avg.toFixed(1)}`;
+    if (scores.overall !== null) body += `\nOverall average: ${scores.overall.toFixed(1)}`;
+  }
   if (feedback.length) {
     body += `\n\nReviewer feedback (anonymous):`;
     feedback.forEach((f, i) => {
@@ -158,7 +160,7 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
   if (resend && !only) return json({ error: "Resending requires one abstract." }, 400);
 
   let q = admin.from("abstract_decisions")
-    .select("abstract_id, decision, note, revision_due_at, emailed_at, decided_by, confirmed_by, abstract:abstracts(id, title, status, submitted_by, authors:abstract_authors(email))")
+    .select("abstract_id, decision, note, emailed_at, decided_by, confirmed_by, abstract:abstracts(id, title, status, submitted_by, authors:abstract_authors(email, author_order))")
     .not("confirmed_at", "is", null);
   if (only) q = q.eq("abstract_id", only);
   if (!resend) q = q.is("emailed_at", null);
@@ -178,11 +180,17 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
     const slot = slotMap.get(d.abstract_id) as any;
     const kind = d.decision;
     const { data: sub } = await admin.auth.admin.getUserById(a.submitted_by);
-    const groups = groupRecipients([sub?.user?.email, ...(a.authors ?? []).map((x: any) => x?.email)]);
-    const { data: asg } = await admin.from("review_assignments").select("reviews(feedback_value, feedback_improve, feedback_tips, submitted_at)").eq("abstract_id", a.id);
-    const feedback = (asg ?? []).flatMap((x: any) => x.reviews == null ? [] : Array.isArray(x.reviews) ? x.reviews : [x.reviews]).filter((r: any) => r.feedback_value)
+    // Only the first author gets the decision email, to stay within the daily email budget.
+    const first = firstAuthorEmail(a.authors ?? [], sub?.user?.email);
+    const groups = first ? [[first]] : [];
+    const { data: asg } = await admin.from("review_assignments")
+      .select("status, reviews(score_novelty, score_technical, score_methods, score_reproducibility, score_relevance, score_fit_session, feedback_value, feedback_improve, feedback_tips, submitted_at)")
+      .eq("abstract_id", a.id).neq("status", "declined_coi");
+    const revs = (asg ?? []).flatMap((x: any) => x.reviews == null ? [] : Array.isArray(x.reviews) ? x.reviews : [x.reviews]);
+    const scores = averageScores(revs);
+    const feedback = revs.filter((r: any) => r.feedback_value)
       .sort((x: any, y: any) => String(x.submitted_at).localeCompare(String(y.submitted_at)));
-    items.push({ d, a, kind, slot, groups, recipients: groups.flat(), mail: decisionEmail(kind, String(a.title).replace(/[\r\n]+/g, " "), slot, d.note, d.revision_due_at, feedback) });
+    items.push({ d, a, kind, slot, groups, recipients: groups.flat(), mail: decisionEmail(kind, String(a.title).replace(/[\r\n]+/g, " "), slot, d.note, feedback, scores) });
   }
 
   if (dryRun) {

@@ -1,0 +1,2 @@
+ALTER TABLE public.abstract_decisions ADD CONSTRAINT abstract_decisions_no_revise CHECK (decision IN ('oral','reject'));
+COMMENT ON COLUMN public.abstract_decisions.revision_due_at IS 'DEPRECATED: no author revision round; decisions are accept (talk) or reject only';

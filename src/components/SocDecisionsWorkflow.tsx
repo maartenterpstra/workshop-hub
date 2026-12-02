@@ -18,14 +18,13 @@ import { proposeSchedule, retime, sessions, canPublish, PAPERS_PER_SESSION, type
 export interface WorkflowAbstract {
   id: string; title: string; topic: string | null; avgScore: number | null; status: string; firstAuthor: string; reviewCount: number;
 }
-type Decision = "oral" | "revise" | "reject";
+type Decision = "oral" | "reject";
 interface DecisionRow {
   abstract_id: string; decision: Decision; note: string | null; confirmed_at: string | null;
-  emailed_at: string | null; revision_due_at: string | null;
+  emailed_at: string | null;
 }
 
-const LABEL: Record<Decision, string> = { oral: "Accept (talk)", revise: "Revise", reject: "Reject" };
-const DEFAULT_DUE = "2027-01-08T12:00";
+const LABEL: Record<Decision, string> = { oral: "Accept (talk)", reject: "Reject" };
 const selectCls = "h-9 rounded-md border border-input bg-background px-2 text-sm";
 
 const errText = async (e: unknown) => (e instanceof FunctionsHttpError ? await e.context.text() : (e as Error)?.message ?? "Failed");
@@ -39,7 +38,6 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
   const [decisions, setDecisions] = useState<Map<string, DecisionRow>>(new Map());
   const [slots, setSlots] = useState<Slot[]>([]);
   const [publishedAt, setPublishedAt] = useState<string | null>(null);
-  const [due, setDue] = useState(DEFAULT_DUE);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<any>(null);
   const [topics, setTopics] = useState<{ id: string; name: string }[]>([]);
@@ -82,18 +80,17 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
     const row = { abstract_id: id, decision: patch.decision ?? cur?.decision ?? "oral", note: patch.note !== undefined ? patch.note : cur?.note ?? null };
     const { error } = await supabase.from("abstract_decisions").upsert(row);
     if (error) return toast.error(error.message);
-    setDecisions((m) => new Map(m).set(id, { ...(cur ?? { confirmed_at: null, emailed_at: null, revision_due_at: null }), ...row } as DecisionRow));
+    setDecisions((m) => new Map(m).set(id, { ...(cur ?? { confirmed_at: null, emailed_at: null }), ...row } as DecisionRow));
   };
 
   const confirmAll = async () => {
     setBusy(true);
     const now = new Date().toISOString();
-    const dueIso = new Date(`${due}:00+01:00`).toISOString();
     for (const a of active) {
       const d = decisions.get(a.id)!;
       if (d.confirmed_at) continue;
       const { error } = await supabase.from("abstract_decisions").update({
-        confirmed_at: now, revision_due_at: d.decision === "revise" ? dueIso : null,
+        confirmed_at: now,
       }).eq("abstract_id", a.id);
       if (error) { toast.error(error.message); break; }
     }
@@ -227,10 +224,6 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
             <div className="flex flex-wrap items-end gap-3">
               {!allConfirmed && (
                 <>
-                  <label className="text-sm">
-                    <span className="block text-muted-foreground mb-1">Revision deadline (Amsterdam)</span>
-                    <Input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} className="w-56" />
-                  </label>
                   <Button onClick={confirmAll} disabled={!isAdmin || !allDecided || busy}><Lock className="h-4 w-4" />Confirm all decisions</Button>
                   {!isAdmin && <span className="text-sm text-muted-foreground">Only admins set and confirm decisions.</span>}
                   {!allDecided && <span className="text-sm text-muted-foreground">Every active abstract needs a decision first.</span>}

@@ -83,16 +83,12 @@ const MyAbstracts = () => {
     else toast.success("Check your inbox for the confirmation link.");
   };
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [decisions, setDecisions] = useState<Record<string, { decision: string; note: string | null; revision_due_at: string | null }>>({});
+  const [decisions, setDecisions] = useState<Record<string, { decision: string; note: string | null }>>({});
   useEffect(() => {
     if (!user) return;
-    supabase.from("abstract_decisions").select("abstract_id, decision, note, revision_due_at")
+    supabase.from("abstract_decisions").select("abstract_id, decision, note")
       .then(({ data }) => setDecisions(Object.fromEntries((data ?? []).map((d) => [d.abstract_id, d]))));
   }, [user]);
-  const revisionOpen = (id: string) => {
-    const d = decisions[id];
-    return d?.decision === "revise" && !!d.revision_due_at && new Date(d.revision_due_at) > new Date();
-  };
 
   const toggleWithdraw = async (abstract: AbstractSummary, restore: boolean) => {
     setBusyId(abstract.id);
@@ -209,8 +205,7 @@ const MyAbstracts = () => {
           {decisions[abstract.id] && (
             <div className="mx-6 mb-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
               <span className="font-semibold text-foreground">Committee decision: </span>
-              {({ oral: "accepted for an oral presentation", revise: "minor revision requested", reject: "not accepted" } as Record<string, string>)[decisions[abstract.id].decision]}
-              {revisionOpen(abstract.id) && ` — please update your abstract before ${formatAmsterdam(new Date(decisions[abstract.id].revision_due_at!))}.`}
+              {({ oral: "accepted for an oral presentation", reject: "not accepted" } as Record<string, string>)[decisions[abstract.id].decision]}
               {decisions[abstract.id].note && <p className="mt-1 text-muted-foreground">{decisions[abstract.id].note}</p>}
               <ReviewFeedback abstractId={abstract.id} />
             </div>
@@ -221,11 +216,6 @@ const MyAbstracts = () => {
             </p>
             <div className="flex flex-wrap gap-2">
               {abstract.status !== "withdrawn" && <EditAuthorsDialog abstractId={abstract.id} title={abstract.title} />}
-              {!submissionOpen && abstract.status === "submitted" && revisionOpen(abstract.id) && (
-                <Button asChild size="sm">
-                  <Link to={`/submit/${abstract.id}`}><FilePenLine />Revise abstract</Link>
-                </Button>
-              )}
               {submissionOpen && abstract.status === "submitted" && (
                 <>
                   <Button asChild variant="outline" size="sm">
@@ -292,7 +282,7 @@ const MyAbstracts = () => {
               {decisions[a.id] && (
                 <div className="mx-6 mb-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
                   <span className="font-semibold text-foreground">Committee decision: </span>
-                  {({ oral: "accepted for an oral presentation", revise: "minor revision requested", reject: "not accepted" } as Record<string, string>)[decisions[a.id].decision]}
+                  {({ oral: "accepted for an oral presentation", reject: "not accepted" } as Record<string, string>)[decisions[a.id].decision]}
                   {decisions[a.id].note && <p className="mt-1 text-muted-foreground">{decisions[a.id].note}</p>}
                 </div>
               )}
