@@ -13,18 +13,19 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import PublicationPanel from "./PublicationPanel";
 import { proposeSchedule, retime, sessions, canPublish, PAPERS_PER_SESSION, type Slot } from "@/lib/proposeSchedule";
 
 export interface WorkflowAbstract {
   id: string; title: string; topic: string | null; avgScore: number | null; status: string; firstAuthor: string; reviewCount: number;
 }
-type Decision = "oral" | "reject";
+type Decision = "oral" | "online" | "reject";
 interface DecisionRow {
   abstract_id: string; decision: Decision; note: string | null; confirmed_at: string | null;
   emailed_at: string | null;
 }
 
-const LABEL: Record<Decision, string> = { oral: "Accept (talk)", reject: "Reject" };
+const LABEL: Record<Decision, string> = { oral: "Accept (talk)", online: "Accept (online)", reject: "Reject" };
 const selectCls = "h-9 rounded-md border border-input bg-background px-2 text-sm";
 
 const errText = async (e: unknown) => (e instanceof FunctionsHttpError ? await e.context.text() : (e as Error)?.message ?? "Failed");
@@ -168,6 +169,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
             <TabsTrigger value="decisions">Decisions</TabsTrigger>
             <TabsTrigger value="schedule" disabled={!allConfirmed}>Schedule</TabsTrigger>
             <TabsTrigger value="emails" disabled={!allConfirmed}>Emails</TabsTrigger>
+            {isAdmin && <TabsTrigger value="publications">DOIs & publication</TabsTrigger>}
           </TabsList>
 
           <TabsContent value="decisions" className="space-y-4">
@@ -278,7 +280,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
 
           <TabsContent value="emails" className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Every listed author of each abstract gets one email with the decision (talks include session and time). Save the schedule first.
+              Only the first author gets the decision, average scores and anonymous feedback. Talks include session and time. Save the schedule first.
               {" "}{unsent} abstract{unsent === 1 ? "" : "s"} not yet emailed.
             </p>
             {isAdmin ? (
@@ -287,6 +289,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
               </Button>
             ) : <p className="text-sm">An admin sends the decision emails.</p>}
           </TabsContent>
+          {isAdmin && <TabsContent value="publications"><PublicationPanel /></TabsContent>}
         </Tabs>
       </CardContent>
 
@@ -295,7 +298,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
           <AlertDialogHeader>
             <AlertDialogTitle>Send {preview?.emails} emails ({preview?.recipients} recipients) for {preview?.abstracts} abstracts?</AlertDialogTitle>
             <AlertDialogDescription>
-              {preview?.remaining} emails left today{preview && preview.emails > preview.remaining ? " — some abstracts will be held back until tomorrow" : ""}. 
+              {preview?.canSend === false && "Sending opens after 15 December 2026, 12:00 Amsterdam time. "}{preview?.remaining} emails left today{preview && preview.emails > preview.remaining ? " — some abstracts will be held back until tomorrow" : ""}. 
               {Object.entries(preview?.byKind ?? {}).map(([k, n]) => `${LABEL[k as Decision] ?? k}: ${n}`).join(" · ")}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -309,7 +312,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => runEmails(false)}><Send className="h-4 w-4" />Confirm and send</AlertDialogAction>
+            <AlertDialogAction disabled={preview?.canSend === false} onClick={() => runEmails(false)}><Send className="h-4 w-4" />Confirm and send</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

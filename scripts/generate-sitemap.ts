@@ -2,6 +2,7 @@
 
 import { writeFileSync } from "fs";
 import { resolve } from "path";
+import { loadEnv } from "vite";
 
 const BASE_URL = "https://workshop-spark-25.lovable.app";
 
@@ -14,6 +15,7 @@ interface SitemapEntry {
 const entries: SitemapEntry[] = [
   { path: "/", changefreq: "weekly", priority: "1.0" },
   { path: "/program", changefreq: "weekly", priority: "0.9" },
+  { path: "/abstracts", changefreq: "weekly", priority: "0.8" },
   { path: "/submission", changefreq: "weekly", priority: "0.9" },
   { path: "/registration", changefreq: "monthly", priority: "0.8" },
   { path: "/organizers", changefreq: "monthly", priority: "0.7" },
@@ -43,5 +45,17 @@ function generateSitemap(items: SitemapEntry[]) {
   ].join("\n");
 }
 
+// Only public production records enter the sitemap. Never include private DOI drafts.
+const env = loadEnv("production", process.cwd(), "VITE_");
+if (env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY) {
+  try {
+    const response = await fetch(`${env.VITE_SUPABASE_URL}/rest/v1/rpc/get_published_abstracts`, {
+      method: "POST", headers: { apikey: env.VITE_SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(10000),
+    });
+    if (response.ok) {
+      for (const p of await response.json()) if (/^[a-z0-9-]+$/.test(p.slug)) entries.push({path: `/abstracts/${p.slug}`, changefreq: "yearly", priority: "0.7"});
+    }
+  } catch { console.warn("Published abstract sitemap entries will be refreshed on the next publish."); }
+}
 writeFileSync(resolve("public/sitemap.xml"), generateSitemap(entries));
 console.log(`sitemap.xml written (${entries.length} entries)`);

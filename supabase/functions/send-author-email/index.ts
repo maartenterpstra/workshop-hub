@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { landingUrl, canRelease } from "../_shared/publication.ts";
 import { averageScores, firstAuthorEmail } from "../_shared/decisionMail.ts";
 import { groupRecipients, remainingBudget, sentLast24h } from "../_shared/emailBudget.ts";
 
@@ -124,7 +125,7 @@ const SESSIONS: Record<string, string> = {
   S5: "S5 Clinical Predictions & Outcomes (Day 2, 2 April 2027)",
   S6: "S6 Implementation, QA & Ethics (Day 2, 2 April 2027)",
 };
-const STATUS: Record<string, string> = { oral: "accepted_oral", reject: "rejected", };
+const STATUS: Record<string, string> = { oral: "accepted_oral", online: "accepted_online", reject: "rejected", };
 
 function decisionEmail(kind: string, title: string, slot: any, note: string | null, feedback: any[] = [], scores?: ReturnType<typeof averageScores>) {
   const t = `"${title}"`;
@@ -132,6 +133,9 @@ function decisionEmail(kind: string, title: string, slot: any, note: string | nu
   if (kind === "oral") {
     subject = `AIinRT2027: your abstract is accepted for an oral presentation`;
     body = `Dear authors,\n\nWe are pleased to inform you that your abstract ${t} has been accepted for an ORAL presentation at AIinRT2027 (1–2 April 2027, Utrecht).\n\nSession: ${SESSIONS[slot?.session_id] ?? "to be confirmed"}\nTime: ${slot?.start_time ? `${slot.start_time}–${slot.end_time}` : "to be confirmed"}\nFormat: 9 minutes presentation + 3 minutes discussion.\n\nPlease make sure the presenting author registers for the workshop: https://aiinrt.org/registration`;
+  } else if (kind === "online") {
+    subject = `AIinRT2027: your abstract is accepted for online publication`;
+    body = `Dear first author,\n\nYour abstract ${t} has been accepted for ONLINE publication in the AIinRT2027 abstract collection and abstract book. This is not a scheduled oral presentation.\n\nWe would be delighted to welcome you at the workshop: https://aiinrt.org/registration`;
   } else {
     subject = `AIinRT2027: decision on your abstract`;
     body = `Dear authors,\n\nThank you for submitting your abstract ${t} to AIinRT2027. After careful peer review, the Scientific Organizing Committee regrets that it could not be included in the programme this year.\n\nWe would be delighted to welcome you at the workshop: https://aiinrt.org/registration`;
@@ -155,6 +159,10 @@ function decisionEmail(kind: string, title: string, slot: any, note: string | nu
 
 async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, resendKey: string) {
   const dryRun = b.dryRun === true;
+  const { data: cfg, error: cfgError } = await admin.from("app_config").select("review_closes_at").eq("id", true).single();
+  if (cfgError) throw cfgError;
+  const canSend = canRelease(cfg?.review_closes_at, Date.now(), true, true);
+  if (!dryRun && !canSend) return json({ error: "Decision emails can only be sent after 15 December 2026, 12:00 Amsterdam time." }, 400);
   const resend = b.resend === true;
   const only = typeof b.abstractId === "string" && /^[0-9a-f-]{36}$/i.test(b.abstractId) ? b.abstractId : null;
   if (resend && !only) return json({ error: "Resending requires one abstract." }, 400);
@@ -190,14 +198,21 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
     const scores = averageScores(revs);
     const feedback = revs.filter((r: any) => r.feedback_value)
       .sort((x: any, y: any) => String(x.submitted_at).localeCompare(String(y.submitted_at)));
-    items.push({ d, a, kind, slot, groups, recipients: groups.flat(), mail: decisionEmail(kind, String(a.title).replace(/[\r\n]+/g, " "), slot, d.note, feedback, scores) });
+    const mail = decisionEmail(kind, String(a.title).replace(/[\r\n]+/g, " "), slot, d.note, feedback, scores);
+    if (["oral", "online"].includes(kind)) {
+      const { data: publication } = await admin.from("abstract_publications").select("doi,slug,status").eq("abstract_id", a.id).eq("environment", "production").maybeSingle();
+      if (publication?.doi) mail.body += `\n\n${publication.status === "published" ? "Publication DOI" : "Reserved DOI (not yet publicly registered)"}: ${publication.doi}`;
+      if (publication?.status === "published") mail.body += `\nPublished abstract: ${landingUrl(publication.slug)}`;
+      if (publication?.status !== "published") mail.body += `\n\nBefore public archiving with a DOI under Creative Commons Attribution 4.0, we need explicit publication permission from the authors. Please reply to m.maspero@umcutrecht.nl confirming that all authors agree to publication of the abstract PDF and author names under this licence.`;
+    }
+    items.push({ d, a, kind, slot, groups, recipients: groups.flat(), mail });
   }
 
   if (dryRun) {
     const byKind: Record<string, number> = {};
     const samples: Record<string, { subject: string; body: string }> = {};
     for (const it of items) { byKind[it.kind] = (byKind[it.kind] ?? 0) + 1; samples[it.kind] ??= it.mail; }
-    return json({ skippedOwn, abstracts: items.length, recipients: items.reduce((n, it) => n + it.recipients.length, 0), emails: items.reduce((n, it) => n + it.groups.length, 0), remaining: remainingBudget(await sentLast24h(admin), "bulk"), byKind, samples });
+    return json({ canSend, skippedOwn, abstracts: items.length, recipients: items.reduce((n, it) => n + it.recipients.length, 0), emails: items.reduce((n, it) => n + it.groups.length, 0), remaining: remainingBudget(await sentLast24h(admin), "bulk"), byKind, samples });
   }
 
   let sent = 0, failed = 0, skipped = 0;

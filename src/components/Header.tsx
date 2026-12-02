@@ -14,6 +14,7 @@ const Header = () => {
   const baseLinks = [
     { to: "/", label: "Home" },
     { to: "/program", label: "Program" },
+    { to: "/abstracts", label: "Abstracts" },
     { to: "/submission", label: "Submission" },
     { to: "/registration", label: "Registration" },
     { to: "/venue", label: "Venue" },
@@ -46,7 +47,7 @@ const Header = () => {
         </NavLink>
 
         {/* Desktop Navigation */}
-        <div className="hidden md:flex items-center gap-6">
+        <div className="hidden xl:flex items-center gap-3">
           {navLinks.map((link) => (
             <NavLink
               key={link.to}
@@ -78,7 +79,7 @@ const Header = () => {
         <Button
           variant="ghost"
           size="icon"
-          className="md:hidden"
+          className="xl:hidden"
           onClick={() => setIsMenuOpen(!isMenuOpen)}
         >
           {isMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -86,7 +87,7 @@ const Header = () => {
 
         {/* Mobile Navigation */}
         {isMenuOpen && (
-          <div className="absolute top-16 left-0 right-0 border-b bg-background p-4 md:hidden shadow-lg">
+          <div className="absolute top-16 left-0 right-0 border-b bg-background p-4 xl:hidden shadow-lg">
             <div className="flex flex-col space-y-3">
               {navLinks.map((link) => (
                 <NavLink

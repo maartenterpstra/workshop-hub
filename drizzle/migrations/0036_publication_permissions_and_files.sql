@@ -1,0 +1,3 @@
+ALTER TABLE public.abstract_publications ADD COLUMN permission_confirmed_by uuid, ADD COLUMN permission_confirmed_at timestamptz, ADD COLUMN source_file_path text;
+CREATE POLICY "Admins read publication source files" ON storage.objects FOR SELECT TO authenticated USING (bucket_id='publication-files' AND (select private.has_role((select auth.uid()),'admin')));
+CREATE POLICY "Admins upload publication source files" ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id='publication-files' AND (select private.has_role((select auth.uid()),'admin')));

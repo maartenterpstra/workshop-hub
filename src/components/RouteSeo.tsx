@@ -86,6 +86,7 @@ const meta: Record<
 
 const RouteSeo = () => {
   const { pathname } = useLocation();
+  if (pathname.startsWith("/abstracts")) return null;
   const key = pathname !== "/" && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
   const entry = meta[key];
 

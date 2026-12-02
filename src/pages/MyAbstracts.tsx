@@ -205,7 +205,7 @@ const MyAbstracts = () => {
           {decisions[abstract.id] && (
             <div className="mx-6 mb-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
               <span className="font-semibold text-foreground">Committee decision: </span>
-              {({ oral: "accepted for an oral presentation", reject: "not accepted" } as Record<string, string>)[decisions[abstract.id].decision]}
+              {({ oral: "accepted for an oral presentation", online: "accepted for online publication", reject: "not accepted" } as Record<string, string>)[decisions[abstract.id].decision]}
               {decisions[abstract.id].note && <p className="mt-1 text-muted-foreground">{decisions[abstract.id].note}</p>}
               <ReviewFeedback abstractId={abstract.id} />
             </div>
@@ -282,7 +282,7 @@ const MyAbstracts = () => {
               {decisions[a.id] && (
                 <div className="mx-6 mb-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
                   <span className="font-semibold text-foreground">Committee decision: </span>
-                  {({ oral: "accepted for an oral presentation", reject: "not accepted" } as Record<string, string>)[decisions[a.id].decision]}
+                  {({ oral: "accepted for an oral presentation", online: "accepted for online publication", reject: "not accepted" } as Record<string, string>)[decisions[a.id].decision]}
                   {decisions[a.id].note && <p className="mt-1 text-muted-foreground">{decisions[a.id].note}</p>}
                 </div>
               )}

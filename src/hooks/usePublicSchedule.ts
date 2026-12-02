@@ -3,11 +3,11 @@ import { supabase } from "@/integrations/supabase/client";
 
 export type PublicSlot = {
   session_id: string; kind: "oral"; slot_position: number;
-  start_time: string | null; end_time: string | null; title: string; presenter: string | null; authors: string | null;
+  start_time: string | null; end_time: string | null; title: string; presenter: string | null; authors: string | null; publication_slug: string | null;
 };
 
 export async function fetchPublicSchedule(): Promise<PublicSlot[]> {
-  const { data, error } = await supabase.rpc("get_public_schedule");
+  const { data, error } = await supabase.rpc("get_public_schedule_v2");
   if (error) { console.error("Schedule unavailable", error); return []; }
   return (data ?? []) as PublicSlot[];
 }

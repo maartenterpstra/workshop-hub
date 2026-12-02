@@ -3,10 +3,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Calendar, MapPin, Archive, AlertCircle, Clock, Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { siteConfig } from "@/data/siteConfig";
 import { programDays, programNotice, type ExpertTalk, type Keynote, type ProgramDay } from "@/data/program";
 import { toast } from "sonner";
+import { usePublishedAbstracts } from "@/hooks/usePublishedAbstracts";
 import { usePublicSchedule, type PublicSlot } from "@/hooks/usePublicSchedule";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
@@ -127,7 +128,7 @@ const DaySchedule = ({ day, slots }: { day: ProgramDay; slots: PublicSlot[] }) =
                   <li key={x.title} className="flex gap-3 py-1.5 text-sm">
                     <span className="font-mono text-xs text-muted-foreground w-24 shrink-0 pt-0.5">{x.start_time}–{x.end_time}</span>
                     <span className="min-w-0">
-                      <span className="text-foreground">{x.title}</span>
+                      {x.publication_slug ? <Link className="text-primary hover:underline" to={"/abstracts/"+x.publication_slug}>{x.title}</Link> : <span className="text-foreground">{x.title}</span>}
                       {x.presenter && <span className="block text-xs text-muted-foreground">{x.presenter}</span>}
                     </span>
                   </li>
@@ -144,6 +145,7 @@ const DaySchedule = ({ day, slots }: { day: ProgramDay; slots: PublicSlot[] }) =
 );
 
 const Program = () => {
+  const { data: publications = [] } = usePublishedAbstracts();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const slots = usePublicSchedule();
@@ -167,6 +169,7 @@ const Program = () => {
       <div className="container max-w-6xl">
         <div className="text-center mb-12">
           <h1 className="text-4xl md:text-5xl font-bold mb-4 text-foreground">Program</h1>
+          <Button asChild variant="link"><Link to="/abstracts">Published abstracts & citations</Link></Button>
           <p className="text-xl text-muted-foreground mb-2">{siteConfig.dates}</p>
           <p className="text-muted-foreground flex items-center justify-center gap-2">
             <MapPin className="h-4 w-4" />
@@ -174,6 +177,7 @@ const Program = () => {
           </p>
         </div>
 
+        {publications.some(p=>p.kind==='invited') && <div className="mb-8 border-b border-border pb-6"><h2 className="text-lg font-semibold mb-2">Invited talk abstracts</h2><ul className="space-y-2">{publications.filter(p=>p.kind==='invited').map(p=><li key={p.slug}><Link className="text-primary underline" to={'/abstracts/'+p.slug}>{p.title}</Link></li>)}</ul></div>}
         <Alert className="mb-8 border-primary/50 bg-primary/5">
           <AlertCircle className="h-4 w-4 text-primary" />
           <AlertDescription className="text-base">

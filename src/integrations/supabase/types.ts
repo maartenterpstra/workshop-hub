@@ -158,6 +158,103 @@ export type Database = {
           },
         ]
       }
+      abstract_publications: {
+        Row: {
+          abstract_id: string | null
+          abstract_text: string
+          community_id: string | null
+          created_at: string
+          creators: NonNullable<Json>
+          doi: string | null
+          environment: string
+          error: string | null
+          id: string
+          kind: string
+          pdf_url: string | null
+          permission_confirmed_at: string | null
+          permission_confirmed_by: string | null
+          prepared_at: string | null
+          published_at: string | null
+          record_url: string | null
+          rights_confirmed: boolean
+          session_name: string | null
+          slug: string
+          source_file_path: string | null
+          source_key: string
+          status: string
+          title: string
+          zenodo_id: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          abstract_id?: string | null
+          abstract_text?: string
+          community_id?: string | null
+          created_at?: string
+          creators?: NonNullable<Json>
+          doi?: string | null
+          environment?: string
+          error?: string | null
+          id?: string
+          kind: string
+          pdf_url?: string | null
+          permission_confirmed_at?: string | null
+          permission_confirmed_by?: string | null
+          prepared_at?: string | null
+          published_at?: string | null
+          record_url?: string | null
+          rights_confirmed?: boolean
+          session_name?: string | null
+          slug: string
+          source_file_path?: string | null
+          source_key: string
+          status?: string
+          title: string
+          zenodo_id?: number | null
+        }
+        Update: {
+          abstract_id?: string | null
+          abstract_text?: string
+          community_id?: string | null
+          created_at?: string
+          creators?: NonNullable<Json>
+          doi?: string | null
+          environment?: string
+          error?: string | null
+          id?: string
+          kind?: string
+          pdf_url?: string | null
+          permission_confirmed_at?: string | null
+          permission_confirmed_by?: string | null
+          prepared_at?: string | null
+          published_at?: string | null
+          record_url?: string | null
+          rights_confirmed?: boolean
+          session_name?: string | null
+          slug?: string
+          source_file_path?: string | null
+          source_key?: string
+          status?: string
+          title?: string
+          zenodo_id?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "abstract_publications_abstract_id_fkey"
+            columns: ["abstract_id"]
+            isOneToOne: false
+            referencedRelation: "abstracts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "abstract_publications_abstract_id_fkey"
+            columns: ["abstract_id"]
+            isOneToOne: false
+            referencedRelation: "reviewer_abstract_view"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       abstracts: {
         Row: {
           abstract_number: number | null
@@ -833,6 +930,35 @@ export type Database = {
           title: string
         }[]
       }
+      get_public_schedule_v2: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          authors: string
+          end_time: string
+          kind: string
+          presenter: string
+          publication_slug: string
+          session_id: string
+          slot_position: number
+          start_time: string
+          title: string
+        }[]
+      }
+      get_published_abstracts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          abstract_text: string
+          creators: Json
+          doi: string
+          kind: string
+          pdf_url: string
+          published_at: string
+          record_url: string
+          session_name: string
+          slug: string
+          title: string
+        }[]
+      }
       is_own_abstract_any: {
         Args: { _abstract_id: string; _uids: string[] }
         Returns: boolean
@@ -874,6 +1000,7 @@ export type Database = {
         | "accepted_poster"
         | "rejected"
         | "withdrawn"
+        | "accepted_online"
       app_role: "author" | "reviewer" | "soc" | "admin"
       assignment_status: "pending" | "done" | "declined_coi"
       review_recommendation:
@@ -1014,6 +1141,7 @@ export const Constants = {
         "accepted_poster",
         "rejected",
         "withdrawn",
+        "accepted_online",
       ],
       app_role: ["author", "reviewer", "soc", "admin"],
       assignment_status: ["pending", "done", "declined_coi"],

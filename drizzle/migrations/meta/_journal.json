@@ -246,6 +246,27 @@
       "when": 1796253730314,
       "tag": "0034_no_revise_decisions",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796255271812,
+      "tag": "0035_accepted_online_publications",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796255326443,
+      "tag": "0036_publication_permissions_and_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796255495873,
+      "tag": "0037_public_programme_publication_links",
+      "breakpoints": true
     }
   ]
 }
