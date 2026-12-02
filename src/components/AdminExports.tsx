@@ -1,3 +1,4 @@
+import { toList } from "@/lib/toList";
 import { formatAbstractNumber } from "@/lib/abstractNumber";
 import { DEMO_ABSTRACT_ID } from "@/lib/demoAbstract";
 import { useState } from "react";
@@ -40,7 +41,7 @@ const AdminExports = () => {
       for (const a of (abstracts ?? []) as any[]) {
         for (const asn of a.assignments ?? []) {
           const reviewer = byId.get(asn.reviewer_id);
-          const reviews = asn.reviews ?? [];
+          const reviews = toList<any>(asn.reviews);
           if (reviews.length === 0) {
             rows.push([
               `${formatAbstractNumber(a.abstract_number)} · ${a.title}`,

@@ -180,7 +180,7 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
     const { data: sub } = await admin.auth.admin.getUserById(a.submitted_by);
     const groups = groupRecipients([sub?.user?.email, ...(a.authors ?? []).map((x: any) => x?.email)]);
     const { data: asg } = await admin.from("review_assignments").select("reviews(feedback_value, feedback_improve, feedback_tips, submitted_at)").eq("abstract_id", a.id);
-    const feedback = (asg ?? []).flatMap((x: any) => x.reviews ?? []).filter((r: any) => r.feedback_value)
+    const feedback = (asg ?? []).flatMap((x: any) => x.reviews == null ? [] : Array.isArray(x.reviews) ? x.reviews : [x.reviews]).filter((r: any) => r.feedback_value)
       .sort((x: any, y: any) => String(x.submitted_at).localeCompare(String(y.submitted_at)));
     items.push({ d, a, kind, slot, groups, recipients: groups.flat(), mail: decisionEmail(kind, String(a.title).replace(/[\r\n]+/g, " "), slot, d.note, d.revision_due_at, feedback) });
   }

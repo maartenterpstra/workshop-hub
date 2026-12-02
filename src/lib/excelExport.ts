@@ -1,3 +1,4 @@
+import { toList } from "@/lib/toList";
 import { formatAbstractNumber } from "@/lib/abstractNumber";
 import { DEMO_ABSTRACT_ID } from "@/lib/demoAbstract";
 import ExcelJS from "exceljs";
@@ -46,7 +47,7 @@ export async function exportAbstractsExcel() {
   const revRange: Record<string, [number, number]> = {};
 
   for (const a of abstracts) {
-    const reviews = (a.assignments ?? []).flatMap((x: any) => x.reviews ?? []);
+    const reviews = (a.assignments ?? []).flatMap((x: any) => toList<any>(x.reviews));
     const start = rr;
     reviews.forEach((r: any, i: number) => {
       rev.addRow([a.id, a.topic?.name ?? "", `${formatAbstractNumber(a.abstract_number)} · ${a.title}`, i + 1, ...crit.map(([k]) => r[k] ?? null), null, r.recommendation ?? "", r.feedback_value ?? r.comments_for_authors ?? "", r.feedback_improve ?? "", r.feedback_tips ?? "", r.comments_for_soc ?? "", r.submitted_at ?? ""]);

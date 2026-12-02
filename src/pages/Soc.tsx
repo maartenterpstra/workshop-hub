@@ -1,3 +1,4 @@
+import { toList } from "@/lib/toList";
 import SocSessionSummary from "@/components/SocSessionSummary";
 import { DEMO_ABSTRACT_ID } from "@/lib/demoAbstract";
 import { useEffect, useMemo, useState } from "react";
@@ -91,7 +92,7 @@ const Soc = () => {
       const enriched: AbstractRow[] = await Promise.all(
         (data ?? []).map(async (a: any) => {
           const reviews: ReviewRow[] = (a.assignments ?? []).flatMap((asn: any) =>
-            (asn.reviews ?? []).map((r: any) => ({ ...r, assignment: { reviewer_id: asn.reviewer_id } }))
+            toList<any>(asn.reviews).map((r: any) => ({ ...r, assignment: { reviewer_id: asn.reviewer_id } }))
           );
           const avg = totalAverage(reviews as any);
 
