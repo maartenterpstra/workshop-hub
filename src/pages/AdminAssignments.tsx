@@ -57,6 +57,7 @@ const AdminAssignments = () => {
   const [search, setSearch] = useState("");
 
   const load = async () => {
+   try {
     const [{ data: abs }, { data: roleRows }, { data: profileRows }, { data: expertise }] =
       await Promise.all([
         supabase
@@ -103,7 +104,12 @@ const AdminAssignments = () => {
         assignments: a.assignments ?? [],
       })),
     );
+   } catch (e: any) {
+    console.error("Assignments failed to load", e);
+    toast.error("Assignments could not load. Please reload the page.");
+   } finally {
     setLoading(false);
+   }
   };
 
   useEffect(() => {

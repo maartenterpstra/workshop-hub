@@ -103,10 +103,12 @@ const Review = () => {
     if (!userId) { setLoading(false); return; }
     const previewOnly = !submissionClosed && !debug;
     (async () => {
-      const { data: assigns } = await supabase
+     try {
+      const { data: assigns, error: assignErr } = await supabase
         .from("review_assignments")
         .select(`id, status, abstract:abstracts(id, abstract_number, title, background, methods, results, conclusion, file_path, figure_paths, topic:topics!abstracts_topic_id_fkey(name))`)
         .eq("reviewer_id", userId);
+      if (assignErr) throw assignErr;
       const { data: draftRows } = await supabase.from("review_drafts").select("assignment_id, draft, updated_at").eq("reviewer_id", userId);
       const savedDrafts = new Map((draftRows ?? []).map((r: any) => [r.assignment_id, r.draft]));
       const nextDraftAt: Record<string, Date> = {};
@@ -153,7 +155,12 @@ const Review = () => {
       const { data: noteRows } = await supabase
         .from("reviewer_notes").select("assignment_id, notes").eq("reviewer_id", userId);
       setNotes(Object.fromEntries((noteRows ?? []).map((n) => [n.assignment_id, n.notes ?? ""])));
+     } catch (e: any) {
+      console.error("Review page failed to load", e);
+      toast.error("Your assigned abstracts could not load. Please reload the page.");
+     } finally {
       setLoading(false);
+     }
     })();
     // Reload only when a different person signs in, not on a session refresh (tab switch).
     // eslint-disable-next-line react-hooks/exhaustive-deps

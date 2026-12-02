@@ -59,11 +59,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setTimeout(() => loadAll(newSession?.user?.id), 0);
     });
 
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setUser(data.session?.user ?? null);
-      loadAll(data.session?.user?.id).finally(() => setLoading(false));
-    });
+    supabase.auth.getSession()
+      .then(async ({ data }) => {
+        setSession(data.session);
+        setUser(data.session?.user ?? null);
+        await loadAll(data.session?.user?.id);
+      })
+      .catch((e) => console.error("Sign-in check failed", e))
+      .finally(() => setLoading(false));
 
     return () => sub.subscription.unsubscribe();
   }, []);

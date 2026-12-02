@@ -68,9 +68,16 @@ const Soc = () => {
     finally { setExporting(false); }
   };
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError(null);
     (async () => {
-      const { data } = await supabase
+     try {
+      const { data, error } = await supabase
         .from("abstracts")
         .select(`
           id, abstract_number, pdf_anon_checked_at, title, status, file_path, figure_paths, background, methods, results, conclusion,
@@ -79,6 +86,7 @@ const Soc = () => {
           authors:abstract_authors(name, affiliation, email, is_presenting, author_order),
           assignments:review_assignments(id, reviewer_id, reviews(id, score_technical, score_relevance, score_novelty, score_reproducibility, score_fit_session, recommendation, comments_for_authors, comments_for_soc))
         `).neq("id", DEMO_ABSTRACT_ID);
+      if (error) throw error;
 
       const enriched: AbstractRow[] = await Promise.all(
         (data ?? []).map(async (a: any) => {
@@ -114,10 +122,16 @@ const Soc = () => {
           };
         })
       );
-      setRows(enriched);
-      setLoading(false);
+      if (active) setRows(enriched);
+     } catch (e: any) {
+      console.error("SOC dashboard failed to load", e);
+      if (active) setLoadError(e?.message ?? "Unknown error");
+     } finally {
+      if (active) setLoading(false);
+     }
     })();
-  }, []);
+    return () => { active = false; };
+  }, [reloadKey]);
 
   const sorted = useMemo(() => {
     const s = [...rows].sort((a, b) => {
@@ -133,6 +147,13 @@ const Soc = () => {
   }, [rows, sortKey, asc]);
 
   if (loading) return <div className="container py-16 text-center text-muted-foreground">Loading…</div>;
+  if (loadError) return (
+    <div className="container py-16 max-w-xl text-center space-y-3">
+      <h1 className="text-2xl font-bold">The SOC dashboard could not load</h1>
+      <p className="text-muted-foreground">{loadError}</p>
+      <Button onClick={() => setReloadKey((k) => k + 1)}>Try again</Button>
+    </div>
+  );
 
   return (
     <div className="container max-w-6xl py-12 space-y-6">
