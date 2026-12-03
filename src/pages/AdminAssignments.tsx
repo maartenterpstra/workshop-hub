@@ -45,6 +45,7 @@ interface AbstractRow {
   reviewers_confirmed_at: string | null;
   submitted_by: string | null;
   authorEmails: string[];
+  authorNames: string[];
   assignments: AssignmentRow[];
 }
 
@@ -63,7 +64,7 @@ const AdminAssignments = () => {
         supabase
           .from("abstracts")
           .select(
-            "id, title, topic_id, submitted_at, reviewers_confirmed_at, submitted_by, authors:abstract_authors(email), topic:topics!abstracts_topic_id_fkey(name), assignments:review_assignments(id, reviewer_id, status)",
+            "id, title, topic_id, submitted_at, reviewers_confirmed_at, submitted_by, authors:abstract_authors(email, name), topic:topics!abstracts_topic_id_fkey(name), assignments:review_assignments(id, reviewer_id, status)",
           )
           .neq("id", DEMO_ABSTRACT_ID)
           .order("submitted_at", { ascending: false }),
@@ -101,6 +102,7 @@ const AdminAssignments = () => {
         reviewers_confirmed_at: a.reviewers_confirmed_at,
         submitted_by: a.submitted_by ?? null,
         authorEmails: ((a.authors ?? []) as { email: string | null }[]).map((x) => x.email ?? "").filter(Boolean),
+        authorNames: ((a.authors ?? []) as { name: string | null }[]).map((x) => x.name ?? "").filter(Boolean),
         assignments: a.assignments ?? [],
       })),
     );

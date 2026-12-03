@@ -495,6 +495,52 @@ export type Database = {
         }
         Relationships: []
       }
+      review_assignment_history: {
+        Row: {
+          abstract_id: string
+          changed_at: string
+          changed_by: string | null
+          id: string
+          new_reviewer_id: string | null
+          old_reviewer_id: string | null
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          abstract_id: string
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          new_reviewer_id?: string | null
+          old_reviewer_id?: string | null
+          reason: string
+        }
+        Update: {
+          abstract_id?: string
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          new_reviewer_id?: string | null
+          old_reviewer_id?: string | null
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "review_assignment_history_abstract_id_fkey"
+            columns: ["abstract_id"]
+            isOneToOne: false
+            referencedRelation: "abstracts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "review_assignment_history_abstract_id_fkey"
+            columns: ["abstract_id"]
+            isOneToOne: false
+            referencedRelation: "reviewer_abstract_view"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       review_assignments: {
         Row: {
           abstract_id: string
@@ -876,6 +922,18 @@ export type Database = {
       }
     }
     Functions: {
+      admin_author_conflicts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          abstract_id: string
+          abstract_number: number
+          assignment_id: string
+          has_review: boolean
+          reviewer_email: string
+          reviewer_name: string
+          title: string
+        }[]
+      }
       admin_declined_reviews: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -959,6 +1017,20 @@ export type Database = {
           title: string
         }[]
       }
+      get_reassignment_history: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          abstract_id: string
+          abstract_number: number
+          changed_at: string
+          changed_by: string
+          id: string
+          new_reviewer: string
+          old_reviewer: string
+          reason: string
+          title: string
+        }[]
+      }
       is_own_abstract_any: {
         Args: { _abstract_id: string; _uids: string[] }
         Returns: boolean
@@ -987,6 +1059,10 @@ export type Database = {
       replace_abstract_authors: {
         Args: { _abstract_id: string; _authors: Json }
         Returns: undefined
+      }
+      resolve_author_conflict: {
+        Args: { _assignment_id: string }
+        Returns: string
       }
       withdraw_abstract: {
         Args: { _abstract_id: string; _restore?: boolean }

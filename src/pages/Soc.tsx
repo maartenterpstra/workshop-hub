@@ -15,6 +15,7 @@ import { formatAbstractNumber, pdfVersionFromPath } from "@/lib/abstractNumber";
 import { reviewAverage, totalAverage } from "@/lib/scoring";
 import SocDecisionsWorkflow from "@/components/SocDecisionsWorkflow";
 import SocEmailPanel from "@/components/SocEmailPanel";
+import ReassignmentHistory from "@/components/ReassignmentHistory";
 import { supabase } from "@/integrations/supabase/client";
 
 interface ReviewRow {
@@ -179,6 +180,7 @@ const Soc = () => {
       <SocSessionSummary abstracts={rows.map((a) => ({ topic: a.topic?.name ?? null, status: a.status, secondTopic: a.second_topic?.name ?? null }))} />
 
       <SocEmailPanel />
+      <ReassignmentHistory />
 
       {rows.length > 0 && (
         <SocDecisionsWorkflow abstracts={rows.map((a) => ({
