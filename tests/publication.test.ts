@@ -7,3 +7,5 @@ test('release requires explicit permission',()=>{expect(canRelease('2026-12-15T1
 test('release requires acceptance',()=>{expect(canRelease('2026-12-15T11:00:00Z',Date.parse('2026-12-16T11:00:00Z'),true,false)).toBe(false);});
 test('release waits until 15 December 2026 noon Amsterdam',()=>{const close='2026-12-15T11:00:00Z';expect(canRelease(close,Date.parse('2026-12-15T10:59:59Z'),true,true)).toBe(false);expect(canRelease(close,Date.parse(close),true,true)).toBe(true);});
 test('APA and BibTeX cite the specific DOI',()=>{const c=citation({...item,doi:'10.5281/zenodo.123'});expect(c.apa).toContain('https://doi.org/10.5281/zenodo.123');expect(c.bibtex).toContain('doi = {10.5281/zenodo.123}');});
+
+test('abstract book receives book metadata and its own stable page',()=>{const m=depositionMetadata({...item,kind:'book',slug:'abstract-book'});expect(m.publication_type).toBe('book');expect(m.related_identifiers[0].identifier).toBe('https://workshop-spark-25.lovable.app/abstracts/abstract-book');});

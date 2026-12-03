@@ -11,8 +11,8 @@ export function firstAuthorEmail(
   const first = [...authors]
     .filter((a) => ok(a.email))
     .sort((a, b) => (a.author_order ?? 1e9) - (b.author_order ?? 1e9))[0];
-  if (first) return first.email!.trim().toLowerCase();
-  return ok(submitterEmail) ? submitterEmail!.trim().toLowerCase() : null;
+  if (first?.email) return first.email.trim().toLowerCase();
+  return submitterEmail && ok(submitterEmail) ? submitterEmail.trim().toLowerCase() : null;
 }
 
 export const SCORE_FIELDS: [string, string][] = [

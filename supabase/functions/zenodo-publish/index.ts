@@ -61,10 +61,13 @@ Deno.serve(async req=>{
     const abstractId=b.abstractId??item?.abstract_id;
     if(abstractId){
       const {data:own,error:oErr}=await admin.rpc('is_own_abstract_any',{_abstract_id:abstractId,_uids:[uid]});check(oErr);if(own)return json({error:'The other admin must manage your abstract.'},403);
-      const {data:d,error:dErr}=await admin.from('abstract_decisions').select('decision,confirmed_at,abstract:abstracts(id,abstract_number,title,background,methods,results,conclusion,file_path,status,topic:topics!abstracts_topic_id_fkey(name),authors:abstract_authors(name,affiliation,author_order))').eq('abstract_id',abstractId).single();check(dErr);
+      const {data:d,error:dErr}=await admin.from('abstract_decisions').select('decision,confirmed_at,decided_by,confirmed_by,abstract:abstracts(id,abstract_number,title,background,methods,results,conclusion,file_path,status,topic:topics!abstracts_topic_id_fkey(name),authors:abstract_authors(name,affiliation,author_order))').eq('abstract_id',abstractId).single();check(dErr);
+      const {data:decisionOwn,error:decisionOwnError}=await admin.rpc('is_own_abstract_any',{_abstract_id:abstractId,_uids:[uid,d?.decided_by,d?.confirmed_by].filter(Boolean)});check(decisionOwnError);
+      if(decisionOwn)return json({error:'An independent admin must decide and confirm this abstract before publication.'},403);
       const a=d?.abstract;accepted=!!d?.confirmed_at&&['oral','online'].includes(d.decision)&&a?.status!=='withdrawn';
       if(!accepted||!a||!a.abstract_number)return json({error:'Only numbered, confirmed accepted abstracts can receive a DOI.'},400);
       item=item??(existing??[]).find((p:any)=>p.abstract_id===abstractId);
+      if(item&&item.status!=='published'&&item.kind!==d.decision)return json({error:'The accepted format changed after DOI preparation. Check the existing draft before release.'},409);
       if(!item){const {data:row,error}=await admin.from('abstract_publications').insert({abstract_id:abstractId,source_key:abstractId,environment:b.environment,kind:d.decision,slug:String(a.abstract_number),title:a.title,creators:[...(a.authors??[])].sort((x:any,y:any)=>x.author_order-y.author_order).map((x:any)=>({name:x.name,...(x.affiliation?{affiliation:x.affiliation}:{})})),abstract_text:[a.background,a.methods,a.results,a.conclusion].filter(Boolean).join('\n\n'),session_name:a.topic?.name,source_file_path:a.file_path}).select('*').single();check(error);item=row;}
     }else if(!item&&b.action==='prepare'&&b.invited){
       const i=b.invited;item=(existing??[]).find((p:any)=>p.source_key===i.slug);
@@ -86,18 +89,24 @@ Deno.serve(async req=>{
     const {data:claim,error:clErr}=await admin.from('abstract_publications').update({status:'preparing',error:null}).eq('id',item.id).in('status',['draft','ready','error']).select('id').maybeSingle();check(clErr);if(!claim)return json({error:'This publication is being prepared. Please wait.'},409);lockedId=item.id;
     const zen=async(path:string,method='GET',body?:unknown)=>{const r=await fetch(`${base}/api${path}`,{method,headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});if(!r.ok){console.error('Zenodo request failed',r.status);throw new Error(`Zenodo returned ${r.status}. Check the token scopes and publication metadata.`);}return await r.json();};
     let deposit=item.zenodo_id?await zen(`/deposit/depositions/${item.zenodo_id}`):null;
+    if(deposit?.submitted){
+      const recordId=deposit.record_id??deposit.id;
+      const recordUrl=`${base}/records/${recordId}`;
+      const {data:row,error}=await admin.from('abstract_publications').update({status:'published',doi:deposit.doi??item.doi,record_url:recordUrl,pdf_url:`${recordUrl}/files/${encodeURIComponent('AIinRT2027-'+item.slug+'.pdf')}?download=1`,published_at:deposit.modified??new Date().toISOString(),error:null}).eq('id',item.id).select('*').single();check(error);lockedId=null;return json({publication:row,alreadyPublished:true});
+    }
     if(b.action==='prepare'){
       if(!deposit){deposit=await zen('/deposit/depositions','POST',{});const {error}=await admin.from('abstract_publications').update({zenodo_id:deposit.id}).eq('id',item.id);check(error);}
       deposit=await zen(`/deposit/depositions/${deposit.id}`,'PUT',{metadata:depositionMetadata(item,b.community??item.community_id)});
       const doi=deposit.metadata?.prereserve_doi?.doi;if(!doi)throw new Error('Zenodo did not reserve a DOI.');item.doi=doi;
+      const {error:reservedError}=await admin.from('abstract_publications').update({doi,community_id:b.community??item.community_id}).eq('id',item.id);check(reservedError);
       let original:Uint8Array|undefined;
       if(item.source_file_path){const bucket=item.abstract_id?'abstracts':'publication-files';
-        if(!item.abstract_id&&!item.source_file_path.startsWith(`${uid}/`))return json({error:'Use a PDF you uploaded for this publication.'},400);
+        if(!item.abstract_id&&!item.source_file_path.startsWith(`${uid}/`))throw new Error('Use a PDF you uploaded for this publication.');
         const {data:file,error}=await admin.storage.from(bucket).download(item.source_file_path);if(error||!file)throw new Error('The source PDF could not be read.');original=new Uint8Array(await file.arrayBuffer());
       }else if(item.abstract_id)throw new Error('Upload the abstract PDF before preparing its DOI.');
       const bytes=await coverPdf(item,original);
       const bucketUrl=new URL(deposit.links.bucket);if(bucketUrl.origin!==base||!bucketUrl.pathname.startsWith('/api/files/'))throw new Error('Zenodo returned an unexpected upload address.');
-      const uploaded=await fetch(`${bucketUrl}/${encodeURIComponent('AIinRT2027-'+item.slug+'.pdf')}`,{method:'PUT',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/pdf'},body:bytes});if(!uploaded.ok)throw new Error(`Zenodo PDF upload failed (${uploaded.status}).`);
+      const uploaded=await fetch(`${bucketUrl}/${encodeURIComponent('AIinRT2027-'+item.slug+'.pdf')}`,{method:'PUT',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/octet-stream'},body:bytes});if(!uploaded.ok){const details=await uploaded.text();console.error('Zenodo PDF upload failed',uploaded.status,details.slice(0,1000));throw new Error(`Zenodo PDF upload failed (${uploaded.status}).`);}
       const {data:row,error}=await admin.from('abstract_publications').update({status:'ready',doi,community_id:b.community??item.community_id,prepared_at:new Date().toISOString(),error:null}).eq('id',item.id).select('*').single();check(error);lockedId=null;return json({publication:row});
     }
     // Re-read the remote state: if a previous response was lost, do not publish twice.

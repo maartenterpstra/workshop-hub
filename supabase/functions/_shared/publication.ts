@@ -10,7 +10,7 @@ export function escapeHtml(value: string) {
 export function depositionMetadata(item: { title: string; creators: Creator[]; abstract_text: string; slug: string; session_name?: string | null; kind: string }, community?: string | null) {
   return {
     title: item.title,
-    upload_type: 'publication', publication_type: item.kind === 'book' ? 'conferenceproceedings' : 'conferencepaper',
+    upload_type: 'publication', publication_type: item.kind === 'book' ? 'book' : 'conferencepaper',
     description: `<p>${escapeHtml(item.abstract_text).replace(/\n/g, '<br/>')}</p><p>AIinRT2027, Utrecht, 1–2 April 2027. ${escapeHtml(item.kind === 'invited' ? 'Invited talk' : item.kind === 'online' ? 'Online abstract' : item.kind === 'book' ? 'Abstract book' : 'Oral abstract')}.</p>`,
     creators: item.creators.map(c => ({ name: c.name, ...(c.affiliation ? { affiliation: c.affiliation } : {}), ...(c.orcid ? { orcid: c.orcid } : {}) })),
     access_right: 'open', license: 'cc-by-4.0',

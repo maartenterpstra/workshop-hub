@@ -1,6 +1,6 @@
 # Project rules
 
-- SOC decisions live in abstract_decisions (draft → confirmed → emailed); the public programme reads accepted talks only via get_public_schedule() once app_config.schedule_published_at is set — keeps unpublished decisions and scores private.
+- SOC decisions live in abstract_decisions (draft → confirmed → emailed); the public programme reads accepted talks only via get_public_schedule_v2() once app_config.schedule_published_at is set — keeps unpublished decisions and scores private.
 - Unit tests live in tests/ and run with `bun test tests/` — keeps bun:test types out of the app typecheck.
 - Reviewer emails after panel confirmation go through the notify-reviewers function (admin-only, dry-run preview, one send per subject per reviewer per 24h, shared daily budget) — invite-reviewers only targets reviewers who never signed in.
 - Abstract status, SOC decisions and schedule slots are admin-only (SOC may also edit slots), and nobody acts on an abstract they submitted or are listed on by email (private.is_own_abstract in RLS + trg_guard_abstract_status; decision emails skip such abstracts) — the other admin decides, so no one accepts their own work.
