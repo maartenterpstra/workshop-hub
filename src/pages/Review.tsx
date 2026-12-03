@@ -389,10 +389,11 @@ const Review = () => {
 
               <AbstractFigures paths={a.abstract.figure_paths} />
 
+              <p className="text-sm text-muted-foreground">Score each criterion from 1 (low / poor) to 5 (high / excellent).</p>
               <div className="grid gap-4 md:grid-cols-2">
                 {scoreFields.map((f, i) => (
                   <div key={f.key} className="space-y-1">
-                    <Label>{f.label} (1–5)</Label>
+                    <Label>{f.label} (1 = low, 5 = high)</Label>
                     <ScoreInput
                       ref={(el) => (scoreRefs.current[i] = el)}
                       label={f.label}
