@@ -102,6 +102,7 @@ Deno.serve(async req=>{
       let original:Uint8Array|undefined;
       if(item.source_file_path){const bucket=item.abstract_id?'abstracts':'publication-files';
         if(!item.abstract_id&&!item.source_file_path.startsWith(`${uid}/`))throw new Error('Use a PDF you uploaded for this publication.');
+        if(item.abstract_id){const {data:src,error:sErr}=await admin.from('abstracts').select('submitted_by,file_path').eq('id',item.abstract_id).single();check(sErr);if(!src?.file_path||src.file_path!==item.source_file_path||!src.file_path.startsWith(`${src.submitted_by}/`)||src.file_path.includes('..'))throw new Error('The abstract PDF must be stored in the submitter\'s own folder.');}
         const {data:file,error}=await admin.storage.from(bucket).download(item.source_file_path);if(error||!file)throw new Error('The source PDF could not be read.');original=new Uint8Array(await file.arrayBuffer());
       }else if(item.abstract_id)throw new Error('Upload the abstract PDF before preparing its DOI.');
       const bytes=await coverPdf(item,original);
