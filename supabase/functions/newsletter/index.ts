@@ -75,9 +75,10 @@ serve(async (req) => {
 
     if (input.action === "resubscribe") {
       // Token proves control of the mailbox (it was emailed to that address).
-      const { data: row } = await db.from("newsletter_subscribers").select("id, email").eq("unsubscribe_token", input.token).maybeSingle();
-      if (!row) return json({ error: "Link not valid." }, 404);
-      await db.from("newsletter_subscribers").update({ unsubscribed_at: null, consent_at: new Date().toISOString() }).eq("id", row.id);
+      const { data: row } = await db.from("newsletter_subscribers").select("id, email, resubscribe_expires_at")
+        .eq("resubscribe_token", input.token).maybeSingle();
+      if (!row || !row.resubscribe_expires_at || new Date(row.resubscribe_expires_at) < new Date()) return json({ error: "Link not valid." }, 404);
+      await db.from("newsletter_subscribers").update({ unsubscribed_at: null, consent_at: new Date().toISOString(), resubscribe_token: null, resubscribe_expires_at: null }).eq("id", row.id);
       try {
         const aid = await getAudienceId();
         await resend(`/audiences/${aid}/contacts/${encodeURIComponent(row.email)}`, "PATCH", { unsubscribed: false });
@@ -88,12 +89,18 @@ serve(async (req) => {
     if (input.website) return json({ ok: true }); // bot
 
     const { data: existing } = await db.from("newsletter_subscribers")
-      .select("id, unsubscribed_at, unsubscribe_token").eq("email", input.email).maybeSingle();
+      .select("id, unsubscribed_at, unsubscribe_token, resubscribe_sent_at").eq("email", input.email).maybeSingle();
     if (existing && !existing.unsubscribed_at) return json({ ok: true });
 
     if (existing) {
       // Previously unsubscribed: never reactivate directly. Email a confirmation link instead.
-      const link = `${SITE}/unsubscribe?resubscribe=1&token=${existing.unsubscribe_token}`;
+      // At most one confirmation per day; a fresh one-time token (never the unsubscribe token) that expires in 24h.
+      if (existing.resubscribe_sent_at && Date.now() - new Date(existing.resubscribe_sent_at).getTime() < 86_400_000) return json({ ok: true });
+      const once = crypto.randomUUID();
+      await db.from("newsletter_subscribers").update({
+        resubscribe_token: once, resubscribe_expires_at: new Date(Date.now() + 86_400_000).toISOString(), resubscribe_sent_at: new Date().toISOString(),
+      }).eq("id", existing.id);
+      const link = `${SITE}/unsubscribe?resubscribe=1&token=${once}`;
       const r = await resend("/emails", "POST", {
         from: FROM_ADDRESS, to: [input.email], subject: "Confirm your AIinRT newsletter subscription",
         html: `<p>Someone asked to resubscribe this address to the AIinRT newsletter.</p><p><a href="${link}">Confirm subscription</a></p><p>If this wasn't you, ignore this email.</p>`,

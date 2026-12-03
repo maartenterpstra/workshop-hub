@@ -58,7 +58,6 @@ const MyAbstracts = () => {
   const [loading, setLoading] = useState(true);
   const [coAuthored, setCoAuthored] = useState<CoAuthored[]>([]);
   const [mailboxVerified, setMailboxVerified] = useState(true);
-  const [pendingCoauthor, setPendingCoauthor] = useState(0);
   const [sendingVerify, setSendingVerify] = useState(false);
   useEffect(() => {
     if (!user) return;
@@ -70,9 +69,8 @@ const MyAbstracts = () => {
         if (error || !data?.verified) toast.error("This confirmation link is invalid or expired. Request a new one below.");
         else { toast.success("Email confirmed."); window.location.reload(); return; }
       }
-      const [{ data: v }, { data: n }] = await Promise.all([supabase.rpc("my_mailbox_verified"), supabase.rpc("my_coauthor_count")]);
+      const { data: v } = await supabase.rpc("my_mailbox_verified");
       setMailboxVerified(Boolean(v));
-      setPendingCoauthor(n ?? 0);
     })();
   }, [user]);
   const sendVerify = async () => {
@@ -251,10 +249,10 @@ const MyAbstracts = () => {
           </CardContent>
         </Card>
       ))}
-      {!mailboxVerified && pendingCoauthor > 0 && (
+      {!mailboxVerified && (
         <Card>
           <CardContent className="flex flex-wrap items-center justify-between gap-3 py-5 text-sm">
-            <span>You are listed as co-author on {pendingCoauthor} abstract{pendingCoauthor === 1 ? "" : "s"}. Confirm your email address to view {pendingCoauthor === 1 ? "it" : "them"} (read-only).</span>
+            <span>Listed as a co-author on someone else's abstract? Confirm your email address to view it (read-only).</span>
             <Button size="sm" onClick={sendVerify} disabled={sendingVerify}>Send confirmation link</Button>
           </CardContent>
         </Card>

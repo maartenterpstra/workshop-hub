@@ -438,6 +438,9 @@ export type Database = {
           id: string
           name: string | null
           resend_contact_id: string | null
+          resubscribe_expires_at: string | null
+          resubscribe_sent_at: string | null
+          resubscribe_token: string | null
           unsubscribe_token: string
           unsubscribed_at: string | null
         }
@@ -449,6 +452,9 @@ export type Database = {
           id?: string
           name?: string | null
           resend_contact_id?: string | null
+          resubscribe_expires_at?: string | null
+          resubscribe_sent_at?: string | null
+          resubscribe_token?: string | null
           unsubscribe_token?: string
           unsubscribed_at?: string | null
         }
@@ -459,6 +465,9 @@ export type Database = {
           id?: string
           name?: string | null
           resend_contact_id?: string | null
+          resubscribe_expires_at?: string | null
+          resubscribe_sent_at?: string | null
+          resubscribe_token?: string | null
           unsubscribe_token?: string
           unsubscribed_at?: string | null
         }
