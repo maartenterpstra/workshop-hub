@@ -124,11 +124,9 @@ const MyAbstracts = () => {
         setLoading(false);
       });
     supabase
-      .from("abstract_authors")
-      .select("abstract_id")
-      .ilike("email", user.email ?? "__none__")
+      .rpc("my_coauthored_abstract_ids" as never)
       .then(async ({ data: rows }) => {
-        const ids = [...new Set((rows ?? []).map((r) => r.abstract_id))];
+        const ids = [...new Set(((rows ?? []) as unknown as (string | { my_coauthored_abstract_ids: string })[]).map((r) => (typeof r === "string" ? r : r.my_coauthored_abstract_ids)))];
         if (!ids.length || !active) return;
         const { data } = await supabase
           .from("abstracts")

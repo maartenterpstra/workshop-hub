@@ -13,3 +13,4 @@
 
 - Publication snapshots live in abstract_publications; only explicitly released production records are public through get_published_abstracts, and only oral decisions enter get_public_schedule_v2. Draft and sandbox metadata must never leak reviewer identities, scores or emails.
 - Zenodo actions process one record at a time with per-environment identifiers, a preparation lock and stored deposit IDs; permanent release requires explicit rights confirmation and a passed review deadline. PDFs and version-specific DOIs are archival; published records are not overwritten.
+- Pages other than Home load lazily (React.lazy in App.tsx), and co-author lookups use my_coauthored_abstract_ids() instead of filtering abstract_authors by email — keeps first load small and avoids per-row RLS cost.

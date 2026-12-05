@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -6,25 +7,25 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import Home from "./pages/Home";
-import Program from "./pages/Program";
-import Abstracts from "./pages/Abstracts";
-import Submission from "./pages/Submission";
-import Registration from "./pages/Registration";
-import Organizers from "./pages/Organizers";
-import Venue from "./pages/Venue";
-import Privacy from "./pages/Privacy";
-import Reviewers from "./pages/Reviewers";
-import NotFound from "./pages/NotFound";
-import SpeakerUpload from "./pages/Upload";
-import Login from "./pages/Login";
-import Signup from "./pages/Signup";
-import Submit from "./pages/Submit";
-import MyAbstracts from "./pages/MyAbstracts";
-import Review from "./pages/Review";
-import Soc from "./pages/Soc";
-import AdminAssignments from "./pages/AdminAssignments";
-import SetPassword from "./pages/SetPassword";
-import Unsubscribe from "./pages/Unsubscribe";
+const Program = lazy(() => import("./pages/Program"));
+const Abstracts = lazy(() => import("./pages/Abstracts"));
+const Submission = lazy(() => import("./pages/Submission"));
+const Registration = lazy(() => import("./pages/Registration"));
+const Organizers = lazy(() => import("./pages/Organizers"));
+const Venue = lazy(() => import("./pages/Venue"));
+const Privacy = lazy(() => import("./pages/Privacy"));
+const Reviewers = lazy(() => import("./pages/Reviewers"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const SpeakerUpload = lazy(() => import("./pages/Upload"));
+const Login = lazy(() => import("./pages/Login"));
+const Signup = lazy(() => import("./pages/Signup"));
+const Submit = lazy(() => import("./pages/Submit"));
+const MyAbstracts = lazy(() => import("./pages/MyAbstracts"));
+const Review = lazy(() => import("./pages/Review"));
+const Soc = lazy(() => import("./pages/Soc"));
+const AdminAssignments = lazy(() => import("./pages/AdminAssignments"));
+const SetPassword = lazy(() => import("./pages/SetPassword"));
+const Unsubscribe = lazy(() => import("./pages/Unsubscribe"));
 import { AuthProvider } from "./contexts/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -48,6 +49,7 @@ const App = () => (
 
             <main className="flex-1">
               <ErrorBoundary>
+              <Suspense fallback={<div className="container py-16 text-center text-muted-foreground">Loading…</div>}>
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/program" element={<Program />} />
@@ -117,6 +119,7 @@ const App = () => (
                 />
                 <Route path="*" element={<NotFound />} />
               </Routes>
+              </Suspense>
               </ErrorBoundary>
             </main>
             <Footer />

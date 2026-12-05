@@ -1057,6 +1057,10 @@ export type Database = {
         Returns: boolean
       }
       my_coauthor_count: { Args: Record<PropertyKey, never>; Returns: number }
+      my_coauthored_abstract_ids: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       my_mailbox_verified: {
         Args: Record<PropertyKey, never>
         Returns: boolean
