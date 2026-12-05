@@ -45,9 +45,13 @@ interface CoAuthored {
 }
 
 const openPdf = async (path: string) => {
-  const { data, error } = await supabase.storage.from("abstracts").createSignedUrl(path, 60);
-  if (error || !data) return toast.error("Could not open the PDF.");
-  window.open(data.signedUrl, "_blank", "noopener");
+  // Download through the access-checked API instead of minting a reusable link.
+  const win = window.open("", "_blank");
+  const { data, error } = await supabase.storage.from("abstracts").download(path);
+  if (error || !data) { win?.close(); return toast.error("Could not open the PDF."); }
+  const url = URL.createObjectURL(new Blob([data], { type: "application/pdf" }));
+  if (win) win.location.href = url; else window.open(url, "_blank");
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };
 
 const MyAbstracts = () => {

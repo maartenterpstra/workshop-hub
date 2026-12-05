@@ -15,7 +15,6 @@ import {
 import { CheckCircle2, Loader2, Lock, Unlock, UserPlus, X, Users } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { reviewerImportRoster } from "@/data/reviewerImport";
 import AdminExports from "@/components/AdminExports";
 import AdminReviewerStatus from "@/components/AdminReviewerStatus";
 import AdminDeclinedReviews from "@/components/AdminDeclinedReviews";
@@ -137,7 +136,7 @@ const AdminAssignments = () => {
     setImporting(true);
     try {
       const { data, error } = await supabase.functions.invoke("import-reviewers", {
-        body: { reviewers: reviewerImportRoster },
+        body: {},
       });
       if (error) throw error;
       const res = data as {

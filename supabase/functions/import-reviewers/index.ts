@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
+import { reviewerImportRoster } from "./roster.ts";
 import { remainingBudget, sentLast24h } from "../_shared/emailBudget.ts";
 
 const RecordSchema = z.object({
@@ -52,10 +53,9 @@ Deno.serve(async (req) => {
     return json({ error: "Admin role required" }, 403);
   }
 
-  const parsed = BodySchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) {
-    return json({ error: parsed.error.flatten().fieldErrors }, 400);
-  }
+  // Recipients come only from the server-owned roster, never from the request body.
+  const parsed = BodySchema.safeParse({ reviewers: reviewerImportRoster });
+  if (!parsed.success) return json({ error: "Roster is invalid" }, 500);
   const { reviewers } = parsed.data;
 
   // Every record can trigger one invitation or reset email: keep within the shared daily budget.

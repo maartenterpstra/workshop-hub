@@ -92,22 +92,9 @@ serve(async (req) => {
       .select("id, unsubscribed_at, unsubscribe_token, resubscribe_sent_at").eq("email", input.email).maybeSingle();
     if (existing && !existing.unsubscribed_at) return json({ ok: true });
 
-    if (existing) {
-      // Previously unsubscribed: never reactivate directly. Email a confirmation link instead.
-      // At most one confirmation per day; a fresh one-time token (never the unsubscribe token) that expires in 24h.
-      if (existing.resubscribe_sent_at && Date.now() - new Date(existing.resubscribe_sent_at).getTime() < 86_400_000) return json({ ok: true });
-      const once = crypto.randomUUID();
-      await db.from("newsletter_subscribers").update({
-        resubscribe_token: once, resubscribe_expires_at: new Date(Date.now() + 86_400_000).toISOString(), resubscribe_sent_at: new Date().toISOString(),
-      }).eq("id", existing.id);
-      const link = `${SITE}/unsubscribe?resubscribe=1&token=${once}`;
-      const r = await resend("/emails", "POST", {
-        from: FROM_ADDRESS, to: [input.email], subject: "Confirm your AIinRT newsletter subscription",
-        html: `<p>Someone asked to resubscribe this address to the AIinRT newsletter.</p><p><a href="${link}">Confirm subscription</a></p><p>If this wasn't you, ignore this email.</p>`,
-      });
-      if (!r.ok) console.error("Resubscribe confirmation failed", r.status);
-      return json({ ok: true });
-    }
+    // Previously unsubscribed: the public form never touches that record or emails the address,
+    // since the requester has not proven they own it. Resubscribing goes through the organisers.
+    if (existing) return json({ ok: true });
     let row = existing;
     {
       const { data, error } = await db.from("newsletter_subscribers")

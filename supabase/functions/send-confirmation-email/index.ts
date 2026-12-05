@@ -145,7 +145,13 @@ serve(async (req) => {
     const recipients = new Set<string>();
     const { data: submitter } = await admin.auth.admin.getUserById(abstract.submitted_by);
     const submitterEmail = submitter?.user?.email?.toLowerCase() ?? null;
-    if (submitterEmail) recipients.add(submitterEmail);
+    // Only email the submitting account once it has proven it controls that mailbox.
+    let submitterVerified = false;
+    if (submitterEmail) {
+      const { data: v } = await admin.rpc("mailbox_verified_for", { _user_id: abstract.submitted_by, _email: submitterEmail });
+      submitterVerified = v === true;
+    }
+    if (submitterEmail && submitterVerified) recipients.add(submitterEmail);
     const coauthors: string[] = [];
     for (const a of (abstract as any).authors ?? []) {
       const e = (a?.email ?? "").trim().toLowerCase();

@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
         const obj = list?.find((o: any) => o.name === name);
         if (!obj) return json({ error: `Attachment not found: ${p}` }, 400);
         total += Number(obj.metadata?.size ?? 0);
-        const { data: signed, error: sErr } = await admin.storage.from(BUCKET).createSignedUrl(p, 3600);
+        const { data: signed, error: sErr } = await admin.storage.from(BUCKET).createSignedUrl(p, 120) // fetched once by the mail service at send time; recipients get the file, not the link;
         if (sErr || !signed) throw sErr ?? new Error("Could not sign attachment.");
         attachments.push({ filename: name, path: signed.signedUrl });
       }
