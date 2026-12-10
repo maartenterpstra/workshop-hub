@@ -132,6 +132,16 @@ const AdminAssignments = () => {
     return counts;
   }, [abstracts]);
 
+  const donePerReviewer = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const a of abstracts) {
+      for (const asn of a.assignments) {
+        if (asn.status !== "pending") counts.set(asn.reviewer_id, (counts.get(asn.reviewer_id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [abstracts]);
+
   const importReviewers = async () => {
     setImporting(true);
     try {
@@ -315,6 +325,7 @@ const AdminAssignments = () => {
                   <CardTitle className="mt-1">{a.title}</CardTitle>
                   <p className="text-xs text-muted-foreground mt-1">
                     {a.assignments.length} reviewer{a.assignments.length === 1 ? "" : "s"}
+                    {` · ${a.assignments.filter((x) => x.status === "done").length} of ${a.assignments.filter((x) => x.status !== "declined_coi").length} reviewed`}
                     {a.assignments.length < 5 && " · fewer than 5"}
                     {mismatch > 0 && ` · ${mismatch} outside topic expertise`}
                   </p>
@@ -365,6 +376,10 @@ const AdminAssignments = () => {
                       <span className="text-xs text-muted-foreground">
                         ({loadPerReviewer.get(asn.reviewer_id) ?? 0})
                       </span>
+                      {(loadPerReviewer.get(asn.reviewer_id) ?? 0) > 0 &&
+                        (donePerReviewer.get(asn.reviewer_id) ?? 0) >= (loadPerReviewer.get(asn.reviewer_id) ?? 0) && (
+                          <Badge className="text-[10px]">All done</Badge>
+                        )}
                       {r && isAuthorOfAbstract(r, a) && (
                         <Badge variant="destructive" className="text-[10px]">Author conflict</Badge>
                       )}
