@@ -14,6 +14,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import PublicationPanel from "./PublicationPanel";
+import { groupBySession } from "@/lib/groupBySession";
 import { proposeSchedule, retime, sessions, canPublish, PAPERS_PER_SESSION, type Slot } from "@/lib/proposeSchedule";
 
 export interface WorkflowAbstract {
@@ -176,16 +177,34 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-left text-muted-foreground">
-                  <tr><th className="py-2 pr-2">Abstract</th><th className="pr-2">Avg</th><th className="pr-2">Session</th><th className="pr-2">Decision</th><th>Note to authors</th></tr>
+                  <tr><th className="py-2 pr-2">Abstract</th><th className="pr-2">Session</th><th className="pr-2">Avg</th><th className="pr-2">Decision</th><th>Note to authors</th></tr>
                 </thead>
                 <tbody>
-                  {[...active].sort((a, b) => (b.avgScore ?? -1) - (a.avgScore ?? -1)).map((a) => {
+                  {groupBySession(active, (a) => topicOf.get(a.id)?.topic_id, topics.map((t) => t.id)).map((g) => {
+                    const ds = g.items.map((a) => decisions.get(a.id)?.decision);
+                    const talks = ds.filter((x) => x === "oral").length;
+                    return [
+                      <tr key={`h-${g.sessionId ?? "none"}`} className="bg-muted/60">
+                        <td colSpan={5} className="py-2 px-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold">{g.sessionId ? topicName(g.sessionId) : "No session"}</span>
+                            <span className="text-xs text-muted-foreground">{g.items.length} abstracts</span>
+                            <Badge variant={talks > PAPERS_PER_SESSION ? "destructive" : "outline"}>{talks} talks</Badge>
+                            <Badge variant="outline">{ds.filter((x) => x === "online").length} online</Badge>
+                            <Badge variant="outline">{ds.filter((x) => x === "reject").length} rejected</Badge>
+                            <Badge variant="outline">{ds.filter((x) => !x).length} undecided</Badge>
+                            {talks > PAPERS_PER_SESSION && <span className="text-xs text-destructive">More than {PAPERS_PER_SESSION} talks</span>}
+                          </div>
+                        </td>
+                      </tr>,
+                      ...g.items.map((a, i) => {
                     const d = decisions.get(a.id);
                     const locked = Boolean(d?.confirmed_at);
                     return (
-                      <tr key={a.id} className="border-t border-border align-top">
+                      <tr key={a.id} className={`align-top ${i === PAPERS_PER_SESSION ? "border-t-2 border-dashed border-secondary" : "border-t border-border"}`}>
                         <td className="py-2 pr-2">
-                          <div className="font-medium">{a.title}</div>
+                          <div className="font-medium"><span className="mr-1 text-muted-foreground">#{i + 1}</span>{a.title}
+                            {i < PAPERS_PER_SESSION && <Badge variant="secondary" className="ml-2 text-[10px]">Top {PAPERS_PER_SESSION}</Badge>}</div>
                           <div className="text-xs text-muted-foreground">{a.firstAuthor} · {a.reviewCount} reviews</div>
                         </td>
                         <td className="py-2 pr-2">
@@ -213,6 +232,8 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                         </td>
                       </tr>
                     );
+                      }),
+                    ];
                   })}
                 </tbody>
               </table>
