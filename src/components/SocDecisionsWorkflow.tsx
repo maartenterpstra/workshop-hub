@@ -317,7 +317,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
       <AlertDialog open={Boolean(preview)} onOpenChange={(o) => !o && setPreview(null)}>
         <AlertDialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <AlertDialogHeader>
-            <AlertDialogTitle>Send {preview?.emails} emails ({preview?.recipients} recipients) for {preview?.abstracts} abstracts?</AlertDialogTitle>
+            <AlertDialogTitle>Send {preview?.emails} emails for {preview?.abstracts} abstracts{preview?.merged ? ` (${preview.merged} merged for authors with several abstracts)` : ""}?</AlertDialogTitle>
             <AlertDialogDescription>
               {preview?.canSend === false && "Sending opens after 15 December 2026, 12:00 Amsterdam time. "}{preview?.remaining} emails left today{preview && preview.emails > preview.remaining ? " — some abstracts will be held back until tomorrow" : ""}. 
               {Object.entries(preview?.byKind ?? {}).map(([k, n]) => `${LABEL[k as Decision] ?? k}: ${n}`).join(" · ")}

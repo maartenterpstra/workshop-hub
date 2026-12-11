@@ -21,3 +21,23 @@ describe("scores are averaged over reviewers", () => {
     expect(r.reviewers).toBe(2);
   });
 });
+
+import { groupByRecipient, mergeSections } from "../supabase/functions/_shared/decisionMail";
+describe("one merged email per first author", () => {
+  test("same first author (any case) gets one email, others separate", () => {
+    const g = groupByRecipient([{ to: "a@x.org", id: 1 }, { to: "b@x.org", id: 2 }, { to: "A@x.org", id: 3 }]);
+    expect(g.map((x) => [x.to, x.items.map((i) => i.id)])).toEqual([["a@x.org", [1, 3]], ["b@x.org", [2]]]);
+  });
+  test("merged email contains every abstract section", () => {
+    const m = mergeSections([
+      { abstractId: "1", kind: "reject", subject: "s1", body: "Body one" },
+      { abstractId: "2", kind: "oral", subject: "s2", body: "Body two" },
+    ]);
+    expect(m.subject).toContain("2 abstracts");
+    expect(m.body).toContain("Body one");
+    expect(m.body).toContain("Body two");
+  });
+  test("single abstract keeps its own subject", () => {
+    expect(mergeSections([{ abstractId: "1", kind: "online", subject: "s1", body: "B" }]).subject).toBe("s1");
+  });
+});

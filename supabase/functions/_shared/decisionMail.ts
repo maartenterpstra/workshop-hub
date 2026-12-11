@@ -35,3 +35,26 @@ export function averageScores(reviews: Record<string, unknown>[]) {
   const reviewers = reviews.filter((r) => SCORE_FIELDS.some(([k]) => typeof r[k] === "number")).length;
   return { per: scored, overall, reviewers };
 }
+
+export interface MailSection { abstractId: string; kind: string; subject: string; body: string }
+
+/** One merged email per recipient (case-insensitive), keeping input order. */
+export function groupByRecipient<T extends { to: string }>(items: T[]): { to: string; items: T[] }[] {
+  const m = new Map<string, T[]>();
+  for (const it of items) {
+    const k = it.to.trim().toLowerCase();
+    if (!m.has(k)) m.set(k, []);
+    m.get(k)!.push(it);
+  }
+  return [...m].map(([to, items]) => ({ to, items }));
+}
+
+/** Wraps one or more abstract sections into a single email. */
+export function mergeSections(sections: MailSection[]): { subject: string; body: string } {
+  const sign = `\n\nKind regards,\nThe AIinRT2027 Scientific Organizing Committee`;
+  if (sections.length === 1) return { subject: sections[0].subject, body: `Dear first author,\n\n${sections[0].body}${sign}` };
+  const accepted = sections.some((s) => s.kind === "oral" || s.kind === "online");
+  const subject = `AIinRT2027: decisions on your ${sections.length} abstracts${accepted ? " (including an acceptance)" : ""}`;
+  const parts = sections.map((s, i) => `=== Abstract ${i + 1} of ${sections.length} ===\n\n${s.body}`);
+  return { subject, body: `Dear first author,\n\nYou are the first author of ${sections.length} abstracts submitted to AIinRT2027. The decisions and anonymous reviewer feedback for each are below.\n\n${parts.join("\n\n")}${sign}` };
+}

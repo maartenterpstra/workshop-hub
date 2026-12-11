@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { landingUrl, canRelease } from "../_shared/publication.ts";
-import { averageScores, firstAuthorEmail } from "../_shared/decisionMail.ts";
+import { averageScores, firstAuthorEmail, groupByRecipient, mergeSections } from "../_shared/decisionMail.ts";
 import { groupRecipients, remainingBudget, sentLast24h } from "../_shared/emailBudget.ts";
 
 const FROM_ADDRESS = "AIinRT2027 <abstracts@aiinrt.org>";
@@ -132,13 +132,13 @@ function decisionEmail(kind: string, title: string, slot: any, note: string | nu
   let subject = "", body = "";
   if (kind === "oral") {
     subject = `AIinRT2027: your abstract is accepted for an oral presentation`;
-    body = `Dear authors,\n\nWe are pleased to inform you that your abstract ${t} has been accepted for an ORAL presentation at AIinRT2027 (1–2 April 2027, Utrecht).\n\nSession: ${SESSIONS[slot?.session_id] ?? "to be confirmed"}\nTime: ${slot?.start_time ? `${slot.start_time}–${slot.end_time}` : "to be confirmed"}\nFormat: 9 minutes presentation + 3 minutes discussion.\n\nPlease make sure the presenting author registers for the workshop: https://aiinrt.org/registration`;
+    body = `We are pleased to inform you that your abstract ${t} has been accepted for an ORAL presentation at AIinRT2027 (1–2 April 2027, Utrecht).\n\nSession: ${SESSIONS[slot?.session_id] ?? "to be confirmed"}\nTime: ${slot?.start_time ? `${slot.start_time}–${slot.end_time}` : "to be confirmed"}\nFormat: 9 minutes presentation + 3 minutes discussion.\n\nPlease make sure the presenting author registers for the workshop: https://aiinrt.org/registration`;
   } else if (kind === "online") {
     subject = `AIinRT2027: your abstract is accepted for online publication`;
-    body = `Dear first author,\n\nYour abstract ${t} has been accepted for ONLINE publication in the AIinRT2027 abstract collection and abstract book. This is not a scheduled oral presentation.\n\nWe would be delighted to welcome you at the workshop: https://aiinrt.org/registration`;
+    body = `Your abstract ${t} has been accepted for ONLINE publication in the AIinRT2027 abstract collection and abstract book. This is not a scheduled oral presentation.\n\nWe would be delighted to welcome you at the workshop: https://aiinrt.org/registration`;
   } else {
     subject = `AIinRT2027: decision on your abstract`;
-    body = `Dear authors,\n\nThank you for submitting your abstract ${t} to AIinRT2027. After careful peer review, the Scientific Organizing Committee regrets that it could not be included in the programme this year.\n\nWe would be delighted to welcome you at the workshop: https://aiinrt.org/registration`;
+    body = `Thank you for submitting your abstract ${t} to AIinRT2027. After careful peer review, the Scientific Organizing Committee regrets that it could not be included in the programme this year.\n\nWe would be delighted to welcome you at the workshop: https://aiinrt.org/registration`;
   }
   if (note?.trim()) body += `\n\nNote from the committee:\n${note.trim()}`;
   if (scores && scores.per.length) {
@@ -150,10 +150,10 @@ function decisionEmail(kind: string, title: string, slot: any, note: string | nu
     body += `\n\nReviewer feedback (anonymous):`;
     feedback.forEach((f, i) => {
       body += `\n\nReviewer ${i + 1}\n- Where is the value? ${f.feedback_value}\n- What could be done better? ${f.feedback_improve}\n- Tips: ${f.feedback_tips}`;
+      if (f.comments_for_authors?.trim()) body += `\n- Further comments: ${f.comments_for_authors.trim()}`;
     });
     body += `\n\nYou can also read this feedback at https://aiinrt.org/my-abstracts.`;
   }
-  body += `\n\nKind regards,\nThe AIinRT2027 Scientific Organizing Committee`;
   return { subject, body };
 }
 
@@ -192,11 +192,11 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
     const first = firstAuthorEmail(a.authors ?? [], sub?.user?.email);
     const groups = first ? [[first]] : [];
     const { data: asg } = await admin.from("review_assignments")
-      .select("status, reviews(score_novelty, score_technical, score_methods, score_reproducibility, score_relevance, score_fit_session, feedback_value, feedback_improve, feedback_tips, submitted_at)")
+      .select("status, reviews(score_novelty, score_technical, score_methods, score_reproducibility, score_relevance, score_fit_session, feedback_value, feedback_improve, feedback_tips, comments_for_authors, submitted_at)")
       .eq("abstract_id", a.id).neq("status", "declined_coi");
     const revs = (asg ?? []).flatMap((x: any) => x.reviews == null ? [] : Array.isArray(x.reviews) ? x.reviews : [x.reviews]);
     const scores = averageScores(revs);
-    const feedback = revs.filter((r: any) => r.feedback_value)
+    const feedback = revs.filter((r: any) => r.feedback_value || r.comments_for_authors?.trim())
       .sort((x: any, y: any) => String(x.submitted_at).localeCompare(String(y.submitted_at)));
     const mail = decisionEmail(kind, String(a.title).replace(/[\r\n]+/g, " "), slot, d.note, feedback, scores);
     if (["oral", "online"].includes(kind)) {
@@ -208,35 +208,40 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
     items.push({ d, a, kind, slot, groups, recipients: groups.flat(), mail });
   }
 
+  const mails = groupByRecipient(items.filter((it) => it.recipients.length).map((it) => ({ ...it, to: it.recipients[0] as string })))
+    .map((g) => ({ ...g, mail: mergeSections(g.items.map((it) => ({ abstractId: it.a.id, kind: it.kind, ...it.mail }))) }));
+
   if (dryRun) {
     const byKind: Record<string, number> = {};
     const samples: Record<string, { subject: string; body: string }> = {};
-    for (const it of items) { byKind[it.kind] = (byKind[it.kind] ?? 0) + 1; samples[it.kind] ??= it.mail; }
-    return json({ canSend, skippedOwn, abstracts: items.length, recipients: items.reduce((n, it) => n + it.recipients.length, 0), emails: items.reduce((n, it) => n + it.groups.length, 0), remaining: remainingBudget(await sentLast24h(admin), "bulk"), byKind, samples });
+    for (const g of mails) {
+      for (const it of g.items) byKind[it.kind] = (byKind[it.kind] ?? 0) + 1;
+      const key = g.items.length > 1 ? "merged" : g.items[0].kind;
+      samples[key] ??= g.mail;
+    }
+    return json({ canSend, skippedOwn, abstracts: items.length, recipients: mails.length, emails: mails.length, merged: mails.filter((g) => g.items.length > 1).length, remaining: remainingBudget(await sentLast24h(admin), "bulk"), byKind, samples });
   }
 
   let sent = 0, failed = 0, skipped = 0;
   let budget = remainingBudget(await sentLast24h(admin), "bulk");
-  for (const it of items) {
-    if (budget < it.groups.length) { skipped++; continue; }
-    budget -= it.groups.length;
-    let ok = true;
-    for (const to of it.groups as string[][]) {
-      const r = await fetch(`${GATEWAY_URL}/emails`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${lovKey}`, "X-Connection-Api-Key": resendKey },
-        body: JSON.stringify({ from: FROM_ADDRESS, to, subject: it.mail.subject, html: html(it.mail.body) }),
-      });
-      let err: string | null = null;
-      if (r.ok) sent++; else { ok = false; failed++; err = `[${r.status}] ${(await r.text()).slice(0, 300)}`; }
-      await admin.from("email_log").insert({ sent_by: uid, abstract_id: it.a.id, recipient_email: to.join("; "), subject: it.mail.subject, kind: "decision", status: r.ok ? "sent" : "failed", error: err });
-      await new Promise((res) => setTimeout(res, 600));
+  for (const g of mails) {
+    if (budget < 1) { skipped += g.items.length; continue; }
+    budget--;
+    const r = await fetch(`${GATEWAY_URL}/emails`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${lovKey}`, "X-Connection-Api-Key": resendKey },
+      body: JSON.stringify({ from: FROM_ADDRESS, to: [g.to], subject: g.mail.subject, html: html(g.mail.body) }),
+    });
+    const err = r.ok ? null : `[${r.status}] ${(await r.text()).slice(0, 300)}`;
+    if (r.ok) sent++; else failed++;
+    for (const it of g.items) {
+      await admin.from("email_log").insert({ sent_by: uid, abstract_id: it.a.id, recipient_email: g.to, subject: g.mail.subject, kind: "decision", status: r.ok ? "sent" : "failed", error: err });
+      if (r.ok) {
+        await admin.from("abstract_decisions").update({ emailed_at: new Date().toISOString() }).eq("abstract_id", it.a.id);
+        await admin.from("abstracts").update({ status: STATUS[it.d.decision] }).eq("id", it.a.id);
+      }
     }
-    if (ok && it.recipients.length) {
-      await admin.from("abstract_decisions").update({ emailed_at: new Date().toISOString() }).eq("abstract_id", it.a.id);
-      const status = STATUS[it.d.decision];
-      await admin.from("abstracts").update({ status }).eq("id", it.a.id);
-    }
+    await new Promise((res) => setTimeout(res, 600));
   }
-  return json({ sent, failed, skipped, skippedOwn, remaining: budget, abstracts: items.length });
+  return json({ sent, failed, skipped, skippedOwn, remaining: budget, abstracts: items.length, emails: mails.length });
 }
