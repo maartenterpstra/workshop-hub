@@ -1,5 +1,7 @@
 import { isAuthorOfAbstract } from "@/lib/reviewerConflicts";
 import { DEMO_ABSTRACT_ID } from "@/lib/demoAbstract";
+import { computeReviewProgress, pct } from "@/lib/reviewProgress";
+import { Progress } from "@/components/ui/progress";
 import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -41,6 +43,7 @@ interface AbstractRow {
   topic_id: string | null;
   topicName: string;
   submitted_at: string;
+  status: string | null;
   reviewers_confirmed_at: string | null;
   submitted_by: string | null;
   authorEmails: string[];
@@ -63,7 +66,7 @@ const AdminAssignments = () => {
         supabase
           .from("abstracts")
           .select(
-            "id, title, topic_id, submitted_at, reviewers_confirmed_at, submitted_by, authors:abstract_authors(email, name), topic:topics!abstracts_topic_id_fkey(name), assignments:review_assignments(id, reviewer_id, status)",
+            "id, title, topic_id, status, submitted_at, reviewers_confirmed_at, submitted_by, authors:abstract_authors(email, name), topic:topics!abstracts_topic_id_fkey(name), assignments:review_assignments(id, reviewer_id, status)",
           )
           .neq("id", DEMO_ABSTRACT_ID)
           .order("submitted_at", { ascending: false }),
@@ -98,6 +101,7 @@ const AdminAssignments = () => {
         topic_id: a.topic_id,
         topicName: a.topic?.name ?? "—",
         submitted_at: a.submitted_at,
+        status: a.status ?? null,
         reviewers_confirmed_at: a.reviewers_confirmed_at,
         submitted_by: a.submitted_by ?? null,
         authorEmails: ((a.authors ?? []) as { email: string | null }[]).map((x) => x.email ?? "").filter(Boolean),
@@ -235,6 +239,8 @@ const AdminAssignments = () => {
       a.topicName.toLowerCase().includes(search.toLowerCase()),
   );
 
+  const progress = useMemo(() => computeReviewProgress(abstracts), [abstracts]);
+
   const confirmedCount = abstracts.filter((a) => a.reviewers_confirmed_at).length;
 
   return (
@@ -264,6 +270,31 @@ const AdminAssignments = () => {
           </Button>
         </div>
       </div>
+
+      <Card>
+        <CardContent className="pt-6 grid gap-6 sm:grid-cols-2">
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-sm font-medium">Reviews submitted</span>
+              <span className="text-2xl font-bold">{pct(progress.reviewsDone, progress.reviewsTotal)}%</span>
+            </div>
+            <Progress value={pct(progress.reviewsDone, progress.reviewsTotal)} />
+            <p className="text-sm text-muted-foreground">
+              {progress.reviewsDone} of {progress.reviewsTotal} reviews · {progress.reviewsTotal - progress.reviewsDone} still open
+            </p>
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-sm font-medium">Reviewers finished</span>
+              <span className="text-2xl font-bold">{pct(progress.reviewersFinished, progress.reviewersTotal)}%</span>
+            </div>
+            <Progress value={pct(progress.reviewersFinished, progress.reviewersTotal)} />
+            <p className="text-sm text-muted-foreground">
+              {progress.reviewersFinished} of {progress.reviewersTotal} reviewers · {progress.reviewersTotal - progress.reviewersFinished} still need to finish
+            </p>
+          </div>
+        </CardContent>
+      </Card>
 
       <AdminReviewerStatus />
       <AdminDeclinedReviews />
