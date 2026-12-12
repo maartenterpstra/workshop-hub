@@ -1,3 +1,4 @@
+import { toList } from "@/lib/toList";
 import { isAuthorOfAbstract } from "@/lib/reviewerConflicts";
 import { DEMO_ABSTRACT_ID } from "@/lib/demoAbstract";
 import { computeReviewProgress, pct } from "@/lib/reviewProgress";
@@ -106,7 +107,7 @@ const AdminAssignments = () => {
         submitted_by: a.submitted_by ?? null,
         authorEmails: ((a.authors ?? []) as { email: string | null }[]).map((x) => x.email ?? "").filter(Boolean),
         authorNames: ((a.authors ?? []) as { name: string | null }[]).map((x) => x.name ?? "").filter(Boolean),
-        assignments: a.assignments ?? [],
+        assignments: toList(a.assignments),
       })),
     );
    } catch (e: any) {
@@ -228,6 +229,8 @@ const AdminAssignments = () => {
     await load();
   };
 
+  const progress = useMemo(() => computeReviewProgress(abstracts), [abstracts]);
+
   if (loading) {
     return <div className="container py-16 text-center text-muted-foreground">Loading…</div>;
   }
@@ -238,8 +241,6 @@ const AdminAssignments = () => {
       a.title.toLowerCase().includes(search.toLowerCase()) ||
       a.topicName.toLowerCase().includes(search.toLowerCase()),
   );
-
-  const progress = useMemo(() => computeReviewProgress(abstracts), [abstracts]);
 
   const confirmedCount = abstracts.filter((a) => a.reviewers_confirmed_at).length;
 
