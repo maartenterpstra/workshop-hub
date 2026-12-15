@@ -1,5 +1,5 @@
 import { AlignmentType, BorderStyle, Document, HeadingLevel, Packer, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
-import { programDays, type ProgramDay } from "@/data/program";
+import { programDays, type ProgramDay, type SessionChair } from "@/data/program";
 import { siteConfig } from "@/data/siteConfig";
 import { countTalks, retime, sessionForTopic, sessions, shiftedProgramme, type Slot } from "@/lib/proposeSchedule";
 import { doiText, type DecisionLike, type PublicationLike } from "@/lib/provisional";
@@ -20,7 +20,7 @@ export type ProgrammeEntry = { time: string | null; title: string; presenter: st
 export type ProgrammeRow =
   | { kind: "item"; time: string; label: string; detail?: string }
   | { kind: "keynote"; time: string; label: string; title: string; speaker: string; affiliation: string }
-  | { kind: "session"; time: string; id: string; title: string; expert: { title: string; speaker: string; affiliation: string }; talks: ProgrammeEntry[] };
+  | { kind: "session"; time: string; id: string; title: string; chairs: SessionChair[]; expert: { title: string; speaker: string; affiliation: string }; talks: ProgrammeEntry[] };
 export type ProgrammeModel = {
   days: { label: string; date: string; rows: ProgrammeRow[] }[];
   online: { session: string; items: ProgrammeEntry[] }[];
@@ -66,7 +66,7 @@ export function buildProgrammeModel(input: {
   const days = shiftedProgramme(input.days ?? programDays, countTalks(slots)).map((d) => ({
     label: d.label, date: d.date,
     rows: d.rows.map((r): ProgrammeRow =>
-      r.kind === "session" ? { kind: "session", time: r.time, id: r.id, title: r.title,
+      r.kind === "session" ? { kind: "session", time: r.time, id: r.id, title: r.title, chairs: r.chairs,
         expert: { title: r.talk.title, speaker: r.talk.speaker, affiliation: r.talk.affiliation }, talks: talksOf(r.id) }
       : r.kind === "keynote" ? { kind: "keynote", time: r.time, label: r.label, title: r.keynote.title, speaker: r.keynote.speaker, affiliation: r.keynote.affiliation }
       : { kind: "item", time: r.time, label: r.label, detail: r.location }),
@@ -125,6 +125,13 @@ export function renderProgrammeDocument(m: ProgrammeModel, exportedOn: string): 
           : r.kind === "keynote" ? [para([run(`${r.label}: `, { bold: true, color: ORANGE }), run(r.title)], { after: 20 }), para([run(`${r.speaker} — ${r.affiliation}`, { italics: true, color: GREY, size: 18 })])]
           : [
               para([run(`${r.id}  ${r.title}`, { bold: true, color: BLUE, size: 22 })], { after: 40 }),
+              para([
+                run("Chairs: ", { bold: true, size: 18 }),
+                ...r.chairs.flatMap((chair, index) => [
+                  run(`${index ? "; " : ""}${chair.name}`, { bold: true, color: GREY, size: 18 }),
+                  run(` — ${chair.affiliation}`, { color: GREY, size: 18 }),
+                ]),
+              ], { after: 60 }),
               para([run("Expert talk: ", { bold: true }), run(r.expert.title)], { after: 20 }),
               para([run(`${r.expert.speaker} — ${r.expert.affiliation}`, { italics: true, color: GREY, size: 18 })], { after: 60 }),
               ...(r.talks.length ? r.talks.flatMap((e) => entryParas(e, true)) : [para([run("Proffered papers to be announced.", { italics: true, color: GREY })])]),

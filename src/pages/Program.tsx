@@ -136,10 +136,21 @@ const DaySchedule = ({ day, slots, publications }: { day: ProgramDay; slots: Pub
           <div key={r.id} className="px-3 py-3 bg-background">
             <div className="flex gap-3 text-sm">
               <span className="font-mono text-xs font-semibold text-muted-foreground w-24 shrink-0 pt-0.5">{r.time}</span>
-              <p className="font-semibold text-primary">
-                <span className="font-mono mr-2">{r.id}</span>
-                {r.title}
-              </p>
+              <div className="min-w-0">
+                <p className="font-semibold text-primary">
+                  <span className="font-mono mr-2">{r.id}</span>
+                  {r.title}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  <span className="font-medium text-foreground">Chairs:</span>{" "}
+                  {r.chairs.map((chair, index) => (
+                    <span key={chair.name}>
+                      <span className="font-medium text-foreground">{chair.name}</span>
+                      {` — ${chair.affiliation}${index < r.chairs.length - 1 ? "; " : ""}`}
+                    </span>
+                  ))}
+                </p>
+              </div>
             </div>
             <div className="mt-3 flex gap-3 border-l-2 border-primary bg-primary/5 p-3">
               <TalkAvatar t={r.talk} />

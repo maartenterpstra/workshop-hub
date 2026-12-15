@@ -27,10 +27,15 @@ export type Keynote = {
   profileLabel?: string;
 };
 
+export type SessionChair = {
+  name: string;
+  affiliation: string;
+};
+
 export type ProgramRow =
   | { kind: "item"; time: string; label: string; location?: string; mapsUrl?: string }
   | { kind: "keynote"; time: string; label: string; keynote: Keynote }
-  | { kind: "session"; time: string; id: string; title: string; talk: ExpertTalk };
+  | { kind: "session"; time: string; id: string; title: string; chairs: SessionChair[]; talk: ExpertTalk };
 
 export type ProgramDay = { label: string; date: string; rows: ProgramRow[] };
 
@@ -72,16 +77,28 @@ export const programDays: ProgramDay[] = [
       item("09:15–09:30", "Opening remarks"),
       {
         kind: "session", time: "09:30–11:00", id: "S1", title: "Segmentation & Registration",
+        chairs: [
+          { name: "Stine Korreman", affiliation: "Aarhus University / DCPT" },
+          { name: "Mauricio Reyes", affiliation: "ARTORG / University of Bern" },
+        ],
         talk: { title: "State of the art: AI for segmentation and registration in radiotherapy", speaker: "Ana Barragán-Montero", affiliation: "UCLouvain, Belgium", initials: "AB", avatarUrl: anaImg },
       },
       item("11:00–11:30", "Coffee break"),
       {
         kind: "session", time: "11:30–13:00", id: "S2", title: "Reconstruction & Synthesis",
+        chairs: [
+          { name: "Christian Jamtheim Gustafsson", affiliation: "Skåne University Hospital and Lund University, Sweden" },
+          { name: "Jan-Jakob Sonke", affiliation: "Netherlands Cancer Institute" },
+        ],
         talk: { title: "State of the art: AI for image reconstruction and synthesis", speaker: "Adrian Thummerer", affiliation: "Department of Radiation Oncology, Inselspital, University of Bern, Switzerland", initials: "AT", avatarUrl: adrianImg },
       },
       item("13:00–14:15", "Lunch"),
       {
         kind: "session", time: "14:15–15:45", id: "S3", title: "Foundation Models, Text, Explainability & Uncertainty",
+        chairs: [
+          { name: "Ana Barragán-Montero", affiliation: "UCLouvain, Belgium" },
+          { name: "Javier Pascau", affiliation: "U. Carlos III, Madrid" },
+        ],
         talk: { title: "State of the art: foundation models, language and uncertainty in radiotherapy", speaker: "Harini Veeraraghavan", affiliation: "Memorial Sloan Kettering Cancer Center, USA", initials: "HV", avatarUrl: hariniImg },
       },
       keynote("16:00–16:45", "Keynote 1", keynote1),
@@ -100,16 +117,28 @@ export const programDays: ProgramDay[] = [
       item("08:30–09:15", "Morning coffee / re-registration"),
       {
         kind: "session", time: "09:15–10:45", id: "S4", title: "Dose & Adaptive Workflows",
+        chairs: [
+          { name: "Eliana Vasquez Osorio", affiliation: "University of Manchester" },
+          { name: "Maarten Terpstra", affiliation: "UMC Utrecht" },
+        ],
         talk: { title: "State of the art: AI for dose prediction and adaptive workflows", speaker: "Ye Zhang", affiliation: "Paul Scherrer Institute, Switzerland", initials: "YZ", avatarUrl: yeImg },
       },
       item("10:45–11:15", "Coffee break"),
       {
         kind: "session", time: "11:15–12:45", id: "S5", title: "Clinical Predictions & Outcomes",
+        chairs: [
+          { name: "Claudio Fiorino", affiliation: "San Raffaele, Milano" },
+          { name: "Peter van Ooijen", affiliation: "UMC Groningen" },
+        ],
         talk: { title: "State of the art: AI for outcome modelling and clinical prediction", speaker: "Cécile Wolfs", affiliation: "MAASTRO Clinic, Maastricht, the Netherlands", initials: "CW", avatarUrl: cecileImg },
       },
       item("12:45–14:00", "Lunch"),
       {
         kind: "session", time: "14:00–15:30", id: "S6", title: "Implementation, QA & Ethics",
+        chairs: [
+          { name: "Wouter van Elmpt", affiliation: "Maastro, The Netherlands" },
+          { name: "Nico van den Berg", affiliation: "UMC Utrecht" },
+        ],
         talk: { title: "State of the art: clinical implementation, QA and ethics of AI in radiotherapy", speaker: "Tomas Janssen", affiliation: "Netherlands Cancer Institute (NKI), Amsterdam", initials: "TJ", avatarUrl: tomasImg },
       },
       keynote("15:45–16:30", "Keynote 2", keynote2),

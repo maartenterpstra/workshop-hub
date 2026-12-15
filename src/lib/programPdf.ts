@@ -72,7 +72,7 @@ export async function downloadProgramPdf() {
   doc.roundedRect(M, y, W - 2 * M, nh, 2, 2, "FD");
   doc.setFont("helvetica", "bold").setTextColor(...primary);
   doc.text(noticeLines, M + 4, y + 5.5);
-  y += nh + 6;
+  y += nh + 4;
 
   const timeW = 26, contentX = M + timeW, contentW = W - M - contentX;
 
@@ -81,7 +81,7 @@ export async function downloadProgramPdf() {
     if (di > 0) { doc.addPage(); y = M; }
     doc.setFont("helvetica", "bold").setFontSize(13).setTextColor(...primary);
     doc.text(`${day.label} — ${day.date}`, M, y + 5);
-    y += 9;
+    y += 8;
     day.rows.forEach((r, i) => {
       if (r.kind !== "session") {
         if (r.kind === "item" && r.location) {
@@ -115,15 +115,20 @@ export async function downloadProgramPdf() {
           y += 12.5;
           return;
         }
-        if (i % 2 === 0) { doc.setFillColor(...mutedBg); doc.rect(M, y, W - 2 * M, 7, "F"); }
+        if (i % 2 === 0) { doc.setFillColor(...mutedBg); doc.rect(M, y, W - 2 * M, 6.5, "F"); }
         doc.setFont("courier", "normal").setFontSize(8.5).setTextColor(...muted);
         doc.text(r.time, M + 2, y + 4.7);
         doc.setFont("helvetica", "normal").setFontSize(10).setTextColor(...fg);
         doc.text(r.label, contentX, y + 4.8);
-        y += 7;
+        y += 6.5;
         return;
       }
       const tx = contentX + 26, tw = contentW - 28;
+      const chairLines = doc.setFont("helvetica", "normal").setFontSize(7.5).splitTextToSize(
+        `Chairs: ${r.chairs.map((chair) => `${chair.name} — ${chair.affiliation}`).join("; ")}`,
+        contentW - 2,
+      );
+      const chairsH = chairLines.length * 3.2 + 1.2;
       const titleLines = doc.setFont("helvetica", "bold").setFontSize(9).splitTextToSize(r.talk.title, tw);
       const spk = r.talk.speaker;
       const spkW = doc.setFont("helvetica", "bold").setFontSize(8.5).getTextWidth(spk + "  ·  ");
@@ -134,14 +139,16 @@ export async function downloadProgramPdf() {
       const talks = slots.filter((x) => x.session_id === r.id && x.kind === "oral");
       const talkLines = talks.map((x) => doc.setFont("helvetica", "normal").setFontSize(8).splitTextToSize(`${x.title}${x.presenter ? " — " + x.presenter + (x.on_behalf_of ? " on behalf of " + x.on_behalf_of : "") : ""}`, contentW - 26));
       const talksH = talks.length ? talkLines.reduce((n, l) => n + l.length * 3.4 + 0.8, 1) : 0;
-      const boxH = 7.5 + bh + 5 + talksH;
+      const boxH = 7.5 + chairsH + bh + 5 + talksH;
       doc.setDrawColor(...border).setLineWidth(0.3).setFillColor(255, 255, 255);
       doc.roundedRect(M, y, W - 2 * M, boxH, 2, 2, "FD");
       doc.setFont("courier", "bold").setFontSize(8.5).setTextColor(...muted);
       doc.text(r.time, M + 2, y + 5.5);
       doc.setFont("helvetica", "bold").setFontSize(11).setTextColor(...primary);
       doc.text(`${r.id}  ${r.title}`, contentX, y + 5.5);
-      const by = y + 7.5;
+      doc.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(...muted);
+      doc.text(chairLines, contentX, y + 9.5);
+      const by = y + 7.5 + chairsH;
       doc.setFillColor(235, 241, 248); doc.rect(contentX, by, contentW - 2, bh, "F");
       doc.setFillColor(...primary); doc.rect(contentX, by, 0.8, bh, "F");
       doc.setFillColor(...primary); doc.roundedRect(contentX + 3, by + 1.3, 21, 4.2, 0.8, 0.8, "F");
@@ -168,7 +175,7 @@ export async function downloadProgramPdf() {
       } else {
         doc.text("+ 5 proffered papers (to be announced)", contentX, y + boxH - 1.5);
       }
-      y += boxH + 2;
+      y += boxH + 1.5;
     });
     y += 6;
   }

@@ -31,3 +31,7 @@
 - [x] Presenter only with talk times on the Program page, programme PDF and Word programme.
 - [x] "Authors" toggle with superscript affiliations; abstract pop-up on Program and Abstracts pages.
 - [x] Abstracts page: session filter, Oral/Online tags, selection and abstract book download (download of real archived PDFs not tried: nothing is published yet).
+
+# Session chairs in the programme
+- [x] Add the confirmed two chairs and affiliations to S1–S6 on the website, PDF and Word programme.
+- [x] All 108 tests pass; desktop/mobile display, Word content and a 31-talk, one-page-per-day PDF verified without timetable changes.
