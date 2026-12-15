@@ -13,6 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import { formatAmsterdam } from "@/lib/formatDate";
+import { canCompleteReview } from "@/lib/lateReview";
 
 interface Assignment {
   id: string;
@@ -89,6 +90,12 @@ const Review = () => {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [draftSavedAt, setDraftSavedAt] = useState<Record<string, Date>>({});
   const [submittedAt, setSubmittedAt] = useState<Record<string, Date>>({});
+  const [latePermissions, setLatePermissions] = useState<Record<string, string>>({});
+  const [clock, setClock] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
   const dirty = useRef<Set<string>>(new Set());
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const draftsRef = useRef(drafts);
@@ -98,6 +105,7 @@ const Review = () => {
   const recRef = useRef<HTMLDivElement | null>(null);
   const topRef = useRef<HTMLDivElement | null>(null);
   const isDemo = (a: Assignment) => a.abstract?.id === DEMO_ABSTRACT_ID;
+  const canReview = (a: Assignment) => isDemo(a) || canCompleteReview(reviewOpen, latePermissions[a.id], !!a.existingReview, Date.now());
 
   useEffect(() => {
     if (!userId) { setLoading(false); return; }
@@ -109,6 +117,10 @@ const Review = () => {
         .select(`id, status, abstract:abstracts(id, abstract_number, title, background, methods, results, conclusion, file_path, figure_paths, topic:topics!abstracts_topic_id_fkey(name))`)
         .eq("reviewer_id", userId);
       if (assignErr) throw assignErr;
+      const { data: lateRows, error: lateError } = await supabase.from("review_late_permissions")
+        .select("assignment_id, expires_at").eq("reviewer_id", userId);
+      if (lateError) throw lateError;
+      setLatePermissions(Object.fromEntries((lateRows ?? []).map((r) => [r.assignment_id, r.expires_at])));
       const { data: draftRows } = await supabase.from("review_drafts").select("assignment_id, draft, updated_at").eq("reviewer_id", userId);
       const savedDrafts = new Map((draftRows ?? []).map((r: any) => [r.assignment_id, r.draft]));
       const nextDraftAt: Record<string, Date> = {};
@@ -173,7 +185,7 @@ const Review = () => {
     clearTimeout(timers.current[aid]);
     const a = assignments.find((x) => x.id === aid);
     if (!userId || !a || isDemo(a)) { if (manual) toast.info("This example is not saved."); return; }
-    if (!reviewOpen) return;
+    if (!canReview(a)) return;
     if (!manual && !dirty.current.has(aid)) return;
     const d = draftsRef.current[aid];
     if (!d) return;
@@ -212,7 +224,7 @@ const Review = () => {
   };
 
   const submitReview = async (a: Assignment) => {
-    if (!reviewOpen && !isDemo(a)) {
+    if (!canReview(a)) {
       toast.error("The review period is closed.");
       return;
     }
@@ -263,7 +275,7 @@ const Review = () => {
       clearTimeout(timers.current[a.id]);
       dirty.current.delete(a.id);
       await supabase.from("review_drafts").delete().eq("assignment_id", a.id);
-      toast.success(d.id ? "Review updated." : "Review submitted. You can still change it until the deadline.");
+      toast.success(d.id ? "Review updated." : reviewOpen ? "Review submitted. You can still change it until the deadline." : "Review submitted. This late review is now read-only.");
     } catch (err: any) {
       toast.error(err.message ?? "Save failed.");
     } finally {
@@ -316,7 +328,7 @@ const Review = () => {
         )}
 
         {reviewClosed && (
-          <p className="mt-2 text-sm text-destructive">The review period has closed. Saved reviews are read-only.</p>
+          <p className="mt-2 text-sm text-destructive">The general review period has closed. Submitted reviews are read-only; any authorised late review shows its own cutoff below.</p>
         )}
       </div>
 
@@ -350,7 +362,7 @@ const Review = () => {
 
       {assignments.filter((a) => (activeId ?? assignments[0]?.id) === a.id).map((a) => {
         const d = drafts[a.id];
-        const open = reviewOpen || isDemo(a);
+        const open = isDemo(a) || canCompleteReview(reviewOpen, latePermissions[a.id], !!a.existingReview, clock);
         return (
           <Card key={a.id}>
             <CardHeader>
@@ -359,6 +371,11 @@ const Review = () => {
               </div>
               <CardTitle><span className="mr-2 font-mono text-sm text-muted-foreground">{formatAbstractNumber(a.abstract.abstract_number, a.abstract.id)}</span>{a.abstract.title}</CardTitle>
               <CardDescription>Assignment {a.id.slice(0, 8)}</CardDescription>
+              {latePermissions[a.id] && !a.existingReview && (
+                <p className="mt-2 text-sm font-medium" role="status">
+                  {open ? "Late review authorised until " : "Late review window closed at "}{formatAmsterdam(latePermissions[a.id])}. Submitted reviews cannot be changed after the general deadline.
+                </p>
+              )}
               {isDemo(a) && (
                 <p className="mt-2 rounded-md border border-accent/40 bg-accent/10 p-3 text-sm text-foreground">
                   <strong>Example – not scored.</strong> This fictional abstract lets you try the review form. Nothing you enter here is saved or sent.

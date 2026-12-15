@@ -5,3 +5,8 @@
 - [x] Invited talk records and DOI-stamped abstract-book generation.
 - [x] First-author decision emails with DOI links; tests and signed-in preparation verification.
 - [ ] Permanent release / full public book verification waits for accepted decisions, the review deadline and explicit permission per item; optional Zenodo community identifier must be supplied if community grouping is wanted.
+
+# Late review reassignment
+- [x] Add assignment-scoped review exceptions until 15 December, 22:00 Amsterdam.
+- [x] Redistribute unfinished reviews to Musti, Attila and Maarten; retain Test assignments and record history.
+- [x] Show exception permissions in the reviewer dashboard and verify rules and final counts; Test browser controls checked, other accounts and admin screens not checked with their sign-ins.

@@ -635,6 +635,40 @@ export type Database = {
           },
         ]
       }
+      review_late_permissions: {
+        Row: {
+          assignment_id: string
+          expires_at: string
+          reviewer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          assignment_id: string
+          expires_at: string
+          reviewer_id: string
+        }
+        Update: {
+          assignment_id?: string
+          expires_at?: string
+          reviewer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "review_late_permissions_assignment_id_fkey"
+            columns: ["assignment_id"]
+            isOneToOne: true
+            referencedRelation: "review_assignments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "review_late_permissions_reviewer_id_fkey"
+            columns: ["reviewer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reviewer_expertise: {
         Row: {
           created_at: string

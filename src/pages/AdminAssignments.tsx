@@ -23,6 +23,7 @@ import AdminReviewerStatus from "@/components/AdminReviewerStatus";
 import AdminDeclinedReviews from "@/components/AdminDeclinedReviews";
 import AdminSubmissionErrors from "@/components/AdminSubmissionErrors";
 import AdminEmailAuthors from "@/components/AdminEmailAuthors";
+import ReassignmentHistory from "@/components/ReassignmentHistory";
 
 interface ReviewerInfo {
   id: string;
@@ -299,6 +300,7 @@ const AdminAssignments = () => {
 
       <AdminReviewerStatus />
       <AdminDeclinedReviews />
+      <ReassignmentHistory />
       <AdminSubmissionErrors />
 
       <AdminExports />
