@@ -316,6 +316,13 @@
       "when": 1797333334851,
       "tag": "0044_assignment_scoped_late_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797333813806,
+      "tag": "0045_former_reviewers_lose_abstract_access",
+      "breakpoints": true
     }
   ]
 }

@@ -112,8 +112,9 @@ serve(async (req) => {
       const c = await cr.json();
       if (c?.id) await db.from("newsletter_subscribers").update({ resend_contact_id: c.id }).eq("id", row!.id);
     } else {
-      // Contact may already exist (re-subscribe): make sure it's active.
-      await resend(`/audiences/${aid}/contacts/${encodeURIComponent(input.email)}`, "PATCH", { unsubscribed: false });
+      // Never modify an existing contact from this public form: the requester has not proven
+      // they own the address, so a contact that opted out must stay opted out.
+      console.error("Resend contact creation failed", cr.status);
     }
 
     const unsub = `${SITE}/unsubscribe?token=${row!.unsubscribe_token}`;
