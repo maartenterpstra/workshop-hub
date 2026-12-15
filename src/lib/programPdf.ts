@@ -3,6 +3,7 @@ import logoUrl from "@/assets/aiinrt2027-logo-horizontal.svg";
 import { programDays, programNotice } from "@/data/program";
 import { siteConfig } from "@/data/siteConfig";
 import { fetchPublicSchedule } from "@/hooks/usePublicSchedule";
+import { shiftedProgramme, countTalks } from "@/lib/proposeSchedule";
 
 type RGB = [number, number, number];
 
@@ -75,7 +76,8 @@ export async function downloadProgramPdf() {
 
   const timeW = 26, contentX = M + timeW, contentW = W - M - contentX;
 
-  for (const [di, day] of programDays.entries()) {
+  const days = shiftedProgramme(programDays, countTalks(slots.filter((x) => x.kind === "oral").map((x) => ({ sessionId: x.session_id }))));
+  for (const [di, day] of days.entries()) {
     if (di > 0) { doc.addPage(); y = M; }
     doc.setFont("helvetica", "bold").setFontSize(13).setTextColor(...primary);
     doc.text(`${day.label} — ${day.date}`, M, y + 5);

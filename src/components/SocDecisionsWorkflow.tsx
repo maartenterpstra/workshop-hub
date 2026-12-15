@@ -18,7 +18,7 @@ import {
 import PublicationPanel from "./PublicationPanel";
 import { isOwnAbstract, isRlsRefusal } from "@/lib/ownAbstract";
 import { groupBySession } from "@/lib/groupBySession";
-import { proposeSchedule, retime, sessions, canPublish, PAPERS_PER_SESSION, type Slot } from "@/lib/proposeSchedule";
+import { proposeSchedule, retime, sessionsFor, countTalks, timetableProblems, canPublish, PAPERS_PER_SESSION, MAX_PAPERS_PER_SESSION, PAPER_SLOT_MIN, type Slot } from "@/lib/proposeSchedule";
 
 export interface WorkflowAbstract {
   id: string; title: string; topic: string | null; avgScore: number | null; status: string; firstAuthor: string; reviewCount: number;
@@ -182,6 +182,9 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
     else { setPreview(null); toast.success(`Sent ${data.sent} emails${data.failed ? `, ${data.failed} failed` : ""}${data.skipped ? `. ${data.skipped} abstracts held back by the daily limit — send again tomorrow` : ""}.`); load(); }
   };
 
+  const talkCounts = useMemo(() => countTalks(slots), [slots]);
+  const sessions = useMemo(() => sessionsFor(talkCounts), [talkCounts]);
+  const problems = timetableProblems(talkCounts);
   const unsent = active.filter((a) => decisions.get(a.id)?.confirmed_at && !decisions.get(a.id)?.emailed_at).length;
 
   return (
@@ -226,11 +229,12 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold">{g.sessionId ? topicName(g.sessionId) : "No session"}</span>
                             <span className="text-xs text-muted-foreground">{g.items.length} abstracts</span>
-                            <Badge variant={talks > PAPERS_PER_SESSION ? "destructive" : "outline"}>{talks} talks</Badge>
+                            <Badge variant={talks > MAX_PAPERS_PER_SESSION ? "destructive" : talks > PAPERS_PER_SESSION ? "secondary" : "outline"}>{talks} talks</Badge>
                             <Badge variant="outline">{ds.filter((x) => x === "online").length} online</Badge>
                             <Badge variant="outline">{ds.filter((x) => x === "reject").length} rejected</Badge>
                             <Badge variant="outline">{ds.filter((x) => !x).length} undecided</Badge>
-                            {talks > PAPERS_PER_SESSION && <span className="text-xs text-destructive">More than {PAPERS_PER_SESSION} talks</span>}
+                            {talks === MAX_PAPERS_PER_SESSION && <span className="text-xs text-secondary">{talks} talks: session extended by {PAPER_SLOT_MIN} min</span>}
+                            {talks > MAX_PAPERS_PER_SESSION && <span className="text-xs text-destructive">More than {MAX_PAPERS_PER_SESSION} talks</span>}
                           </div>
                         </td>
                       </tr>,
@@ -284,7 +288,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
             <div className="flex flex-wrap gap-2 text-xs">
               {topics.map((t) => {
                 const n = active.filter((a) => topicOf.get(a.id)?.topic_id === t.id && decisions.get(a.id)?.decision === "oral").length;
-                return <Badge key={t.id} variant={n > PAPERS_PER_SESSION ? "destructive" : "outline"}>{t.name}: {n} accepted</Badge>;
+                return <Badge key={t.id} variant={n > MAX_PAPERS_PER_SESSION ? "destructive" : n > PAPERS_PER_SESSION ? "secondary" : "outline"}>{t.name}: {n} accepted</Badge>;
               })}
             </div>
             <div className="flex flex-wrap items-end gap-3">
@@ -313,6 +317,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
               ) : <span className="text-sm text-muted-foreground">An admin publishes the schedule.</span>}
               {publishedAt && <Badge>Live on the Program page</Badge>}
             </div>
+            {problems.map((p) => <p key={p} className="text-sm text-destructive">{p} Change a decision or move a talk before publishing.</p>)}
             <div className="grid md:grid-cols-2 gap-4">
               {sessions.map((s) => {
                 const inS = slots.filter((x) => x.sessionId === s.id);
@@ -332,8 +337,11 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                           </select>
                         </div>
                       ))}
-                      {inS.length > PAPERS_PER_SESSION && (
-                        <p className="text-xs text-destructive">More than {PAPERS_PER_SESSION} talks — move the extra talk to another session or change its decision before publishing.</p>
+                      {inS.length === MAX_PAPERS_PER_SESSION && (
+                        <p className="text-xs text-secondary">Sixth talk: this session runs {PAPER_SLOT_MIN} min longer and later items that day start {PAPER_SLOT_MIN} min later.</p>
+                      )}
+                      {inS.length > MAX_PAPERS_PER_SESSION && (
+                        <p className="text-xs text-destructive">More than {MAX_PAPERS_PER_SESSION} talks — move the extra talk to another session or change its decision before publishing.</p>
                       )}
                     </div>
                   </div>

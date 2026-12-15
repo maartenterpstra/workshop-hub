@@ -9,6 +9,7 @@ import { programDays, programNotice, type ExpertTalk, type Keynote, type Program
 import { toast } from "sonner";
 import { usePublishedAbstracts } from "@/hooks/usePublishedAbstracts";
 import { usePublicSchedule, type PublicSlot } from "@/hooks/usePublicSchedule";
+import { shiftedProgramme, countTalks } from "@/lib/proposeSchedule";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { CiteBox } from "@/components/CiteBox";
 import { ChevronDown } from "lucide-react";
@@ -247,7 +248,7 @@ const Program = () => {
             </Button>
           </CardHeader>
           <CardContent className="grid lg:grid-cols-2 gap-6">
-            {programDays.map((d) => (
+            {shiftedProgramme(programDays, countTalks(slots.filter((x) => x.kind === "oral").map((x) => ({ sessionId: x.session_id })))).map((d) => (
               <DaySchedule key={d.label} day={d} slots={slots} />
             ))}
           </CardContent>

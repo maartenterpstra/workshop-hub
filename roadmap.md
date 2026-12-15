@@ -20,3 +20,9 @@
 - [x] Keep any-category selection independent of decision confirmation.
 - [x] Handle moves to the author’s second choice and preserve the original category.
 - [x] Run all 82 tests and verify the SOC control with Matteo’s admin sign-in; confirmed decision and saves simulated, no real categories or decisions changed.
+
+# Sixth talk, decisions in Excel, Word programme
+- [x] Allow a sixth talk in up to two sessions; shift later items 12 min, cut Awards & closing, day 2 ends at 17:00.
+- [x] Add provisional decision, status, note and DOI to the Excel export, with per-session counts.
+- [x] Add "Download programme (Word)" on the SOC page.
+- [ ] Real provisional DOIs: appear after an admin confirms decisions and prepares the DOI drafts in the publication tab.

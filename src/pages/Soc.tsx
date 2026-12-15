@@ -70,6 +70,17 @@ const Soc = () => {
     finally { setExporting(false); }
   };
 
+  const [docBusy, setDocBusy] = useState(false);
+  const doProgramme = async () => {
+    setDocBusy(true);
+    try {
+      const { downloadProgrammeDoc } = await import("@/lib/programmeDoc");
+      const m = await downloadProgrammeDoc();
+      toast.success(`Programme downloaded: ${m.talkCount} talks, ${m.onlineCount} online.`);
+    } catch (e: any) { toast.error(e.message ?? "Could not create the programme."); }
+    finally { setDocBusy(false); }
+  };
+
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -165,6 +176,10 @@ const Soc = () => {
           <Button size="sm" onClick={doExport} disabled={exporting}>
             {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Export to Excel
+          </Button>
+          <Button size="sm" variant="outline" onClick={doProgramme} disabled={docBusy}>
+            {docBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+            Download programme (Word)
           </Button>
           <span className="ml-2 text-muted-foreground">Sort by:</span>
           {(["firstAuthor", "title", "avgScore"] as SortKey[]).map((k) => (
