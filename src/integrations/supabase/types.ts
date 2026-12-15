@@ -22,7 +22,9 @@ export type Database = {
           email: string | null
           id: string
           is_presenting: boolean
+          is_substitute: boolean
           name: string
+          on_behalf_of_name: string | null
         }
         ComputedFields: never
         Insert: {
@@ -32,7 +34,9 @@ export type Database = {
           email?: string | null
           id?: string
           is_presenting?: boolean
+          is_substitute?: boolean
           name: string
+          on_behalf_of_name?: string | null
         }
         Update: {
           abstract_id?: string
@@ -41,7 +45,9 @@ export type Database = {
           email?: string | null
           id?: string
           is_presenting?: boolean
+          is_substitute?: boolean
           name?: string
+          on_behalf_of_name?: string | null
         }
         Relationships: [
           {
@@ -351,6 +357,8 @@ export type Database = {
         Row: {
           debug_mode: boolean
           id: boolean
+          online_score_threshold: number
+          presenter_change_closes_at: string | null
           review_closes_at: string | null
           schedule_published_at: string | null
           submission_closes_at: string | null
@@ -361,6 +369,8 @@ export type Database = {
         Insert: {
           debug_mode?: boolean
           id?: boolean
+          online_score_threshold?: number
+          presenter_change_closes_at?: string | null
           review_closes_at?: string | null
           schedule_published_at?: string | null
           submission_closes_at?: string | null
@@ -370,6 +380,8 @@ export type Database = {
         Update: {
           debug_mode?: boolean
           id?: boolean
+          online_score_threshold?: number
+          presenter_change_closes_at?: string | null
           review_closes_at?: string | null
           schedule_published_at?: string | null
           submission_closes_at?: string | null
@@ -1011,6 +1023,23 @@ export type Database = {
           title: string
         }[]
       }
+      get_public_schedule_v3: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          authors: Json
+          doi: string
+          end_time: string
+          kind: string
+          on_behalf_of: string
+          presenter: string
+          presenter_affiliation: string
+          publication_slug: string
+          session_id: string
+          slot_position: number
+          start_time: string
+          title: string
+        }[]
+      }
       get_published_abstracts: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1076,6 +1105,10 @@ export type Database = {
       resolve_author_conflict: {
         Args: { _assignment_id: string }
         Returns: string
+      }
+      set_presenter: {
+        Args: { _abstract_id: string; _author_id?: string; _person?: Json }
+        Returns: undefined
       }
       withdraw_abstract: {
         Args: { _abstract_id: string; _restore?: boolean }

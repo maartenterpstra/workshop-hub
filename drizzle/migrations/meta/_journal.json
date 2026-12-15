@@ -302,6 +302,13 @@
       "when": 1797117563107,
       "tag": "0042_tighten_review_access_and_confirmation",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797316474589,
+      "tag": "0043_programme_presenters_and_online_threshold",
+      "breakpoints": true
     }
   ]
 }

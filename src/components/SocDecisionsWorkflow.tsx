@@ -1,3 +1,4 @@
+import { suggestOnline } from "@/lib/onlineSuggestion";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { ArrowDown, ArrowUp, CalendarCheck, Lock, LockOpen, Mail, Send, Sparkles, Loader2 } from "lucide-react";
@@ -40,6 +41,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
   const [decisions, setDecisions] = useState<Map<string, DecisionRow>>(new Map());
   const [slots, setSlots] = useState<Slot[]>([]);
   const [publishedAt, setPublishedAt] = useState<string | null>(null);
+  const [threshold, setThreshold] = useState(3.5);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<any>(null);
   const [topics, setTopics] = useState<{ id: string; name: string }[]>([]);
@@ -65,11 +67,12 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
     const [{ data: d }, { data: s }, { data: c }] = await Promise.all([
       supabase.from("abstract_decisions").select("*"),
       supabase.from("schedule_slots").select("*"),
-      supabase.from("app_config").select("schedule_published_at").eq("id", true).maybeSingle(),
+      supabase.from("app_config").select("schedule_published_at, online_score_threshold").eq("id", true).maybeSingle(),
     ]);
     setDecisions(new Map((d ?? []).map((r: any) => [r.abstract_id, r as DecisionRow])));
     setSlots((s ?? []).map((r: any) => ({ abstractId: r.abstract_id, sessionId: r.session_id, kind: r.kind, position: r.position, startTime: r.start_time, endTime: r.end_time })));
     setPublishedAt((c as any)?.schedule_published_at ?? null);
+    if ((c as any)?.online_score_threshold != null) setThreshold(Number((c as any).online_score_threshold));
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -163,6 +166,12 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><CalendarCheck className="h-5 w-5 text-primary" />Decisions, schedule & notifications</CardTitle>
         <CardDescription>1) Record draft decisions while the SOC meets · 2) Confirm · 3) Propose and publish the schedule · 4) Send decision emails.</CardDescription>
+        <label className="mt-2 flex items-center gap-2 text-sm">Online suggestion threshold (average score)
+          <Input type="number" step="0.1" min="1" max="5" className="h-8 w-20" disabled={!isAdmin} key={threshold} defaultValue={threshold}
+            onBlur={async (e) => { const v = Number(e.target.value); if (!(v >= 1 && v <= 5) || v === threshold) return;
+              const { error } = await supabase.from("app_config").update({ online_score_threshold: v }).eq("id", true);
+              if (error) return toast.error(error.message); setThreshold(v); toast.success("Threshold saved."); }} />
+        </label>
       </CardHeader>
       <CardContent>
         <Tabs defaultValue="decisions">
@@ -225,6 +234,10 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                             {(Object.keys(LABEL) as Decision[]).map((k) => <option key={k} value={k}>{LABEL[k]}</option>)}
                           </select>
                           {d?.emailed_at && <Badge variant="outline" className="ml-1 mt-1">emailed</Badge>}
+                          {!locked && isAdmin && suggestOnline(a.avgScore, d?.decision, threshold) && (
+                            <button type="button" className="mt-1 block text-xs text-secondary hover:underline" onClick={() => saveDecision(a.id, { decision: "online" })}>
+                              Suggested: online (≥ {threshold}) · apply
+                            </button>)}
                         </td>
                         <td className="py-2">
                           <Input disabled={locked || !d || !isAdmin} defaultValue={d?.note ?? ""} placeholder="Optional"

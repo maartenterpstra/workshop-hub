@@ -9,6 +9,9 @@ import { programDays, programNotice, type ExpertTalk, type Keynote, type Program
 import { toast } from "sonner";
 import { usePublishedAbstracts } from "@/hooks/usePublishedAbstracts";
 import { usePublicSchedule, type PublicSlot } from "@/hooks/usePublicSchedule";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { CiteBox } from "@/components/CiteBox";
+import { ChevronDown } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 const KeynoteRow = ({ time, label, k }: { time: string; label: string; k: Keynote }) => (
@@ -125,12 +128,24 @@ const DaySchedule = ({ day, slots }: { day: ProgramDay; slots: PublicSlot[] }) =
             {slots.some((x) => x.session_id === r.id && x.kind === "oral") ? (
               <ul className="mt-2 divide-y divide-border">
                 {slots.filter((x) => x.session_id === r.id && x.kind === "oral").map((x) => (
-                  <li key={x.title} className="flex gap-3 py-1.5 text-sm">
-                    <span className="font-mono text-xs text-muted-foreground w-24 shrink-0 pt-0.5">{x.start_time}–{x.end_time}</span>
-                    <span className="min-w-0">
-                      {x.publication_slug ? <Link className="text-primary hover:underline" to={"/abstracts/"+x.publication_slug}>{x.title}</Link> : <span className="text-foreground">{x.title}</span>}
-                      {x.presenter && <span className="block text-xs text-muted-foreground">{x.presenter}</span>}
-                    </span>
+                  <li key={x.title} className="py-1.5 text-sm">
+                    <Collapsible>
+                      <div className="flex gap-3">
+                        <span className="font-mono text-xs text-muted-foreground w-24 shrink-0 pt-0.5">{x.start_time}–{x.end_time}</span>
+                        <span className="min-w-0 flex-1">
+                          {x.publication_slug ? <Link className="text-primary hover:underline" to={"/abstracts/"+x.publication_slug}>{x.title}</Link> : <span className="text-foreground">{x.title}</span>}
+                          {x.presenter && <span className="block text-xs text-muted-foreground">{x.presenter}{x.on_behalf_of ? ` on behalf of ${x.on_behalf_of}` : ""}{x.presenter_affiliation ? ` · ${x.presenter_affiliation}` : ""}</span>}
+                        </span>
+                        <CollapsibleTrigger asChild><Button size="sm" variant="ghost" className="h-7 px-2 text-xs shrink-0 [&[data-state=open]>svg]:rotate-180">Details<ChevronDown size={14} className="transition-transform" /></Button></CollapsibleTrigger>
+                      </div>
+                      <CollapsibleContent className="mt-2 ml-0 sm:ml-[6.75rem] space-y-2 rounded-md border border-border p-3">
+                        <ol className="list-decimal pl-4 space-y-0.5 text-xs">
+                          {(x.authors ?? []).map((au, i) => <li key={i}><span className="font-medium">{au.name}</span>{au.affiliation ? <span className="text-muted-foreground"> — {au.affiliation}</span> : null}</li>)}
+                        </ol>
+                        <p className="text-xs">DOI: {x.doi ? <a className="text-primary hover:underline" href={"https://doi.org/"+x.doi} target="_blank" rel="noopener noreferrer">{x.doi}</a> : <span className="text-muted-foreground">to be assigned</span>}</p>
+                        <CiteBox item={{ title: x.title, creators: (x.authors ?? []).map((a) => ({ name: a.name })), doi: x.doi, slug: x.publication_slug ?? x.title.slice(0, 40) }} />
+                      </CollapsibleContent>
+                    </Collapsible>
                   </li>
                 ))}
               </ul>

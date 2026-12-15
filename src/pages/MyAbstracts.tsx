@@ -1,3 +1,4 @@
+import { PresenterPanel } from "@/components/PresenterPanel";
 import { siteConfig } from "@/data/siteConfig";
 import { formatAbstractNumber } from "@/lib/abstractNumber";
 import EditAuthorsDialog from "@/components/EditAuthorsDialog";
@@ -197,6 +198,7 @@ const MyAbstracts = () => {
               <Badge variant={abstract.figure_paths?.length ? "secondary" : "destructive"}>{abstract.figure_paths?.length ? `${abstract.figure_paths.length} figure${abstract.figure_paths.length === 1 ? "" : "s"} ✓` : "No figures"}</Badge>
             </div>
           </CardHeader>
+          {decisions[abstract.id]?.decision === "oral" && <PresenterPanel abstractId={abstract.id} />}
           {abstract.status === "submitted" && !(abstract.figure_paths?.length) && (
             <div className="mx-6 mb-3 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
               This abstract has no figure or table image. At least one is required — please edit the abstract and add one{submissionOpen ? "" : " (contact the organizers)"}.
@@ -286,6 +288,7 @@ const MyAbstracts = () => {
                   {decisions[a.id].note && <p className="mt-1 text-muted-foreground">{decisions[a.id].note}</p>}
                 </div>
               )}
+              {decisions[a.id]?.decision === "oral" && <PresenterPanel abstractId={a.id} />}
               <CardContent className="space-y-3 text-sm">
                 <details>
                   <summary className="cursor-pointer font-medium">Show abstract text</summary>

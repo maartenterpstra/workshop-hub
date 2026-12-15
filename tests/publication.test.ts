@@ -9,3 +9,6 @@ test('release waits until 15 December 2026 noon Amsterdam',()=>{const close='202
 test('APA and BibTeX cite the specific DOI',()=>{const c=citation({...item,doi:'10.5281/zenodo.123'});expect(c.apa).toContain('https://doi.org/10.5281/zenodo.123');expect(c.bibtex).toContain('doi = {10.5281/zenodo.123}');});
 
 test('abstract book receives book metadata and its own stable page',()=>{const m=depositionMetadata({...item,kind:'book',slug:'abstract-book'});expect(m.publication_type).toBe('book');expect(m.related_identifiers[0].identifier).toBe('https://workshop-spark-25.lovable.app/abstracts/abstract-book');});
+
+test('RIS and CSL-JSON carry the DOI for reference managers',()=>{const c=citation({...item,doi:'10.5281/zenodo.123'});expect(c.ris).toContain('DO  - 10.5281/zenodo.123');expect(c.ris.startsWith('TY  - CPAPER')).toBe(true);expect(JSON.parse(c.csl)[0].DOI).toBe('10.5281/zenodo.123');});
+test('citation without DOI links to the stable abstract page',()=>{const c=citation({...item,doi:null});expect(c.bibtex).not.toContain('doi =');expect(c.apa).toContain(landingUrl('42'));});
