@@ -1,14 +1,15 @@
-import { criterionAverages, totalAverage } from "@/lib/scoring";
+import { criterionAverages, totalAverage, weightedTotalAverage } from "@/lib/scoring";
 
 type Review = Record<string, unknown>;
 
-export type ScoreSummary = { reviews: number; criteria: (number | null)[]; total: number | null };
+export type ScoreSummary = { reviews: number; criteria: (number | null)[]; total: number | null; weighted: number | null };
 
 /** Per-category averages and total for one set of reviews. */
 export const summarizeReviews = (reviews: Review[]): ScoreSummary => ({
   reviews: reviews.length,
   criteria: criterionAverages(reviews),
   total: totalAverage(reviews),
+  weighted: weightedTotalAverage(reviews),
 });
 
 export type SessionSummary = ScoreSummary & { session: string; abstracts: number };

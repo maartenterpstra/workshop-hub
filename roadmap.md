@@ -6,6 +6,11 @@
 - [x] First-author decision emails with DOI links; tests and signed-in preparation verification.
 - [ ] Permanent release / full public book verification waits for accepted decisions, the review deadline and explicit permission per item; optional Zenodo community identifier must be supplied if community grouping is wanted.
 
+# Weighted SOC Excel export
+- [x] Confirm five separate categories and normalized weights (0.3 each, reproducibility 0.1).
+- [x] Add weighted columns and weight notes without changing plain scores.
+- [x] Test calculations and read back a downloaded workbook using fixture data; live SOC export not checked during Lovable Cloud maintenance.
+
 # Late review reassignment
 - [x] Add assignment-scoped review exceptions until 15 December, 22:00 Amsterdam.
 - [x] Redistribute unfinished reviews to Musti, Attila and Maarten; retain Test assignments and record history.
