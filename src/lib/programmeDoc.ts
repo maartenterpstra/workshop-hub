@@ -50,10 +50,10 @@ export function buildProgrammeModel(input: {
   const pubs = input.publications ?? [];
   const decisionOf = new Map(input.decisions.map((d) => [d.abstract_id, d.decision]));
   const live = input.abstracts.filter((a) => a.status !== "withdrawn");
-  const byScore = (x: ProgrammeAbstract, y: ProgrammeAbstract) => (y.avgScore ?? -1) - (x.avgScore ?? -1);
+  const byScore = (x: ProgrammeAbstract, y: ProgrammeAbstract) => (x.avgScore ?? -1) - (y.avgScore ?? -1);
   const orals = live.filter((a) => decisionOf.get(a.id) === "oral").sort(byScore);
   const saved = new Map((input.slots ?? []).map((s) => [s.abstract_id, s]));
-  // Saved slots keep their order; talks without a slot follow, best score first (as "Propose schedule" does).
+  // Saved slots keep their order; talks without a slot follow, lowest score first (as "Propose schedule" does).
   const slots: Slot[] = retime(orals.map((a, i) => {
     const s = saved.get(a.id);
     return { abstractId: a.id, sessionId: s?.session_id ?? sessionForTopic(a.topic), kind: "oral" as const,

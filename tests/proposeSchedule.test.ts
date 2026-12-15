@@ -18,7 +18,8 @@ describe("proposeSchedule", () => {
     expect(six[5].startTime).toBe("11:00");
     expect(six[5].endTime).toBe("11:12");
     const seven = proposeSchedule(many(7));
-    expect(seven.filter((s) => s.overCapacity).map((s) => s.abstractId)).toEqual(["S1-1"]);
+    expect(seven.filter((s) => s.overCapacity).map((s) => s.abstractId)).toEqual(["S1-1"]); // the lowest score is the one that does not fit
+    expect(seven.slice(0, 6).map((s) => s.abstractId)).toEqual(["S1-2", "S1-3", "S1-4", "S1-5", "S1-6", "S1-7"]);
   });
 
   test("publishing is blocked by a seventh talk or by more than two extended sessions", () => {
@@ -31,10 +32,11 @@ describe("proposeSchedule", () => {
     expect(timetableProblems({ S6: 6 })).toEqual([]);
   });
 
-  test("the best-scoring oral comes first, right after the 30-minute expert talk", () => {
-    const slots = proposeSchedule([oral("low", 2), oral("high", 4.5)]);
+  test("talks run from the lowest accepted score to the highest, starting right after the 30-minute expert talk", () => {
+    const slots = proposeSchedule([oral("high", 4.5), oral("low", 2), oral("mid", 3.8)]);
+    expect(slots.map((s) => s.abstractId)).toEqual(["low", "mid", "high"]);
     const first = slots.find((s) => s.position === 0 && s.kind === "oral")!;
-    expect(first.abstractId).toBe("high");
+    expect(first.abstractId).toBe("low");
     expect(first.startTime).toBe("10:00"); // S1 starts 09:30
     expect(first.endTime).toBe("10:12");
   });

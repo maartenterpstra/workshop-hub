@@ -113,9 +113,18 @@ export function timetableProblems(talks: TalkCounts): string[] {
 /** A schedule can be published only when no session is over capacity and at most two are extended. */
 export const canPublish = (slots: { sessionId: string }[]) => slots.length > 0 && timetableProblems(countTalks(slots)).length === 0;
 
-/** Every accepted abstract becomes a talk in its topic's session, best score first. */
+/** Order within a session: lowest accepted score first, building up to the highest. */
+export const byAscendingScore = (a: { score: number | null }, b: { score: number | null }) => (a.score ?? -1) - (b.score ?? -1);
+
+/**
+ * Every accepted abstract becomes a talk in its topic's session, lowest score first and the best talk last.
+ * When a session holds more talks than fit, the lowest-scoring extras go to the end, where they are flagged over capacity.
+ */
 export function proposeSchedule(cands: Candidate[]): Slot[] {
-  const sorted = [...cands].sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+  const sorted = sessions.flatMap((s) => {
+    const best = cands.filter((c) => sessionForTopic(c.topic) === s.id).sort((a, b) => byAscendingScore(b, a));
+    return [...best.slice(0, MAX_PAPERS_PER_SESSION).reverse(), ...best.slice(MAX_PAPERS_PER_SESSION)];
+  });
   return retime(sorted.map((c, i) => ({ abstractId: c.abstractId, sessionId: sessionForTopic(c.topic), kind: "oral" as const,
     position: i, startTime: null, endTime: null })));
 }

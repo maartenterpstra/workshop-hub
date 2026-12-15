@@ -24,10 +24,10 @@ describe("provisional programme", () => {
   const session = (id: string) => m.days.flatMap((d) => d.rows).find((r) => r.kind === "session" && r.id === id) as any;
   const row = (label: string) => m.days.flatMap((d) => d.rows).find((r: any) => r.label === label)!;
 
-  test("six talks in S6 extend the session and cut Awards & closing; best score first", () => {
+  test("six talks in S6 extend the session and cut Awards & closing; lowest score first", () => {
     const s6 = session("S6");
     expect(s6.time).toBe("14:00–15:42");
-    expect(s6.talks.map((t: any) => t.title)).toEqual(["Title a6", "Title a5", "Title a4", "Title a3", "Title a2", "Title a1"]);
+    expect(s6.talks.map((t: any) => t.title)).toEqual(["Title a1", "Title a2", "Title a3", "Title a4", "Title a5", "Title a6"]);
     expect(s6.talks[5].time).toBe("15:30–15:42");
     expect(row("Awards & closing").time).toBe("16:42–17:00");
     expect(row("Farewell borrel").time).toBe("17:00–18:30");
@@ -52,8 +52,8 @@ describe("provisional programme", () => {
   });
 
   test("DOI text: reserved, test, or to be assigned", () => {
-    expect(session("S6").talks[0].doi).toBe("10.5281/zenodo.123");
-    expect(session("S6").talks[1].doi).toBe("to be assigned");
+    expect(session("S6").talks[5].doi).toBe("10.5281/zenodo.123");
+    expect(session("S6").talks[4].doi).toBe("to be assigned");
     expect(doiText([{ abstract_id: "x", environment: "sandbox", doi: "10.5072/a" }, { abstract_id: "x", environment: "production", doi: "10.5281/b" }], "x")).toBe("10.5281/b");
   });
 
