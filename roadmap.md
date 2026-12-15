@@ -15,3 +15,8 @@
 - [x] Add assignment-scoped review exceptions until 15 December, 22:00 Amsterdam.
 - [x] Redistribute unfinished reviews to Musti, Attila and Maarten; retain Test assignments and record history.
 - [x] Show exception permissions in the reviewer dashboard and verify rules and final counts; Test browser controls checked, other accounts and admin screens not checked with their sign-ins.
+
+# Free SOC category reassignment
+- [x] Keep any-category selection independent of decision confirmation.
+- [x] Handle moves to the author’s second choice and preserve the original category.
+- [x] Run all 82 tests and verify the SOC control with Matteo’s admin sign-in; confirmed decision and saves simulated, no real categories or decisions changed.
