@@ -72,7 +72,7 @@ describe("provisional programme", () => {
 });
 
 describe("Excel export: provisional decisions", () => {
-  test("decision, status, note and DOI follow the weighted average; sessions get counts", () => {
+  test("decision, status, note and DOI follow the total average; sessions get counts", () => {
     const row = (id: string, title: string) => ({ id, abstract_number: 1, title, status: "submitted", topic: { name: S6 }, authors: [], assignments: [] });
     const wb: ExcelJS.Workbook = buildAbstractsWorkbook(
       [row("a", "A"), row("b", "B"), row("c", "C"), row("d", "D")], [],
@@ -85,7 +85,7 @@ describe("Excel export: provisional decisions", () => {
     const head = (sum.getRow(1).values as any[]).slice(1);
     const col = (name: string) => head.indexOf(name) + 1;
     expect(head.slice(-4)).toEqual(["Provisional decision", "Decision status", "Note to authors", "Provisional DOI"]);
-    expect(col("Provisional decision")).toBe(col("Weighted average") + 1);
+    expect(col("Provisional decision")).toBe(col("Total average") + 1);
     const cells = (r: number) => ["Provisional decision", "Decision status", "Note to authors", "Provisional DOI"].map((n) => sum.getRow(r).getCell(col(n)).value);
     expect(cells(2)).toEqual(["Talk", "Draft", "Well done", ""]);
     expect(cells(3)).toEqual(["Online", "Confirmed", "", "10.5281/zenodo.42"]);

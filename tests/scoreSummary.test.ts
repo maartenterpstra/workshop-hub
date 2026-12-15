@@ -11,7 +11,6 @@ describe("Excel per-category averages", () => {
     expect(s.reviews).toBe(2);
     expect(s.criteria).toEqual([4, 4, 4, 3, 2]);
     expect(s.total).toBe(3.4);
-    expect(s.weighted).toBeCloseTo(4.5 / 1.3, 12);
   });
   test("session summary pools reviews of all abstracts in the session", () => {
     const rows = summarizeSessions([
@@ -24,8 +23,6 @@ describe("Excel per-category averages", () => {
     expect(rows[0].reviews).toBe(3);
     expect(rows[0].criteria).toEqual([3, 3, 3, 3, 3]);
     expect(rows[1].total).toBe(5);
-    expect(rows[0].weighted).toBeCloseTo(3, 12);
-    expect(rows[1].weighted).toBeCloseTo(5, 12);
   });
   test("no reviews gives empty averages", () => {
     expect(summarizeReviews([]).total).toBeNull();
