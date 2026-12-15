@@ -21,3 +21,4 @@
 - Export-only weighted scores and Excel weight notes share SCORE_WEIGHTS; normalize included weights per review, then average reviewers equally — keeps missing scores fair and the explanation accurate.
 - SOC category moves use src/lib/sessionReassignment.ts and stay independent of decision locks; original_topic_id retains the author's first category and second_topic_id is cleared only when it becomes the primary category.
 - The SOC decisions screen marks and disables rows the signed-in admin submitted or is listed on (src/lib/ownAbstract.ts mirrors private.is_own_abstract), and "Confirm all" reports rows the database left untouched — the database rule stays the authority, the screen only explains it.
+- Admins listed in private.super_admins are exempt from the own-abstract rule: private.is_own_abstract returns false for them, so every guard, policy and edge function that calls it follows; the screen asks public.is_super_admin() — one place decides the exemption.

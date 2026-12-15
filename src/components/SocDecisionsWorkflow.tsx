@@ -58,7 +58,9 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
     supabase.from("abstracts").select("id, abstract_number, submitted_by, topic_id, original_topic_id, second_topic_id, authors:abstract_authors(email)").then(({ data }) => {
       setTopicOf(new Map((data ?? []).map((r) => [r.id, { topic_id: r.topic_id, original_topic_id: r.original_topic_id, second_topic_id: r.second_topic_id }])));
       setNumberOf(new Map((data ?? []).map((r) => [r.id, r.abstract_number])));
-      setOwnIds(new Set((data ?? []).filter((r) => isOwnAbstract(r as any, user?.id, user?.email)).map((r) => r.id)));
+      // A super admin is exempt from the own-abstract rule (private.is_super_admin).
+      supabase.rpc("is_super_admin").then(({ data: sudo }) =>
+        setOwnIds(sudo ? new Set() : new Set((data ?? []).filter((r) => isOwnAbstract(r as any, user?.id, user?.email)).map((r) => r.id))));
     });
   }, [user?.id, user?.email]);
   const OWN_MSG = "You are an author of this abstract; the other admin must decide it.";

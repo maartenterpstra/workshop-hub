@@ -1107,6 +1107,7 @@ export type Database = {
         Args: { _abstract_id: string; _uids: string[] }
         Returns: boolean
       }
+      is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       mailbox_confirm: {
         Args: { _email: string; _token_hash: string; _user_id: string }
         Returns: boolean

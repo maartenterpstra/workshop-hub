@@ -323,6 +323,13 @@
       "when": 1797333813806,
       "tag": "0045_former_reviewers_lose_abstract_access",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797347655479,
+      "tag": "0046_super_admin_exempt_from_own_abstract_rule",
+      "breakpoints": true
     }
   ]
 }
