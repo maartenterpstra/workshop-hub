@@ -44,11 +44,11 @@ describe("provisional programme", () => {
     expect(m.online).toEqual([{ session: `S6 ${S6}`, items: [expect.objectContaining({ title: "Title on7", doi: "10.5072/zenodo.9 (test DOI)", time: null })] }]);
   });
 
-  test("a substitute presents on behalf of the author and is not added to the author list", () => {
+  test("only the presenter is shown: a substitute presents on behalf of the author, co-authors are left out", () => {
     const t = session("S1").talks[0];
     expect(t.presenter).toBe("Stand In on behalf of Main Author");
     expect(t.affiliation).toBe("Other Hospital");
-    expect(t.authors).toEqual(["Main Author (Main Author Institute)", "Co Author (Co Author Institute)"]);
+    expect(JSON.stringify(m)).not.toContain("Co Author");
   });
 
   test("DOI text: reserved, test, or to be assigned", () => {

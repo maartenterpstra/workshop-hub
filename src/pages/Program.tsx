@@ -7,11 +7,12 @@ import { Link, useNavigate } from "react-router-dom";
 import { siteConfig } from "@/data/siteConfig";
 import { programDays, programNotice, type ExpertTalk, type Keynote, type ProgramDay } from "@/data/program";
 import { toast } from "sonner";
-import { usePublishedAbstracts } from "@/hooks/usePublishedAbstracts";
+import { usePublishedAbstracts, type Publication } from "@/hooks/usePublishedAbstracts";
+import { AbstractDialog } from "@/components/AbstractDialog";
+import { AuthorLine } from "@/components/AuthorLine";
 import { usePublicSchedule, type PublicSlot } from "@/hooks/usePublicSchedule";
 import { shiftedProgramme, countTalks } from "@/lib/proposeSchedule";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { CiteBox } from "@/components/CiteBox";
 import { ChevronDown } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
@@ -78,7 +79,32 @@ const TalkAvatar = ({ t }: { t: ExpertTalk }) => (
   </div>
 );
 
-const DaySchedule = ({ day, slots }: { day: ProgramDay; slots: PublicSlot[] }) => (
+const TalkRow = ({ x, session, publication }: { x: PublicSlot; session: string; publication: Publication | null }) => {
+  const [open, setOpen] = useState(false);
+  const presenter = x.presenter ? `${x.presenter}${x.on_behalf_of ? ` on behalf of ${x.on_behalf_of}` : ""}` : null;
+  return (
+    <li className="py-1.5 text-sm">
+      <Collapsible>
+        <div className="flex gap-3">
+          <span className="font-mono text-xs text-muted-foreground w-24 shrink-0 pt-0.5">{x.start_time}–{x.end_time}</span>
+          <span className="min-w-0 flex-1">
+            <button type="button" className="text-left text-primary hover:underline" onClick={() => setOpen(true)}>{x.title}</button>
+            {presenter && <span className="block text-xs text-muted-foreground"><span className="font-medium text-foreground">{presenter}</span>{x.presenter_affiliation ? ` · ${x.presenter_affiliation}` : ""}</span>}
+          </span>
+          <CollapsibleTrigger asChild><Button size="sm" variant="ghost" className="h-7 px-2 text-xs shrink-0 [&[data-state=open]>svg]:rotate-180">Authors<ChevronDown size={14} className="transition-transform" /></Button></CollapsibleTrigger>
+        </div>
+        <CollapsibleContent className="mt-2 ml-0 sm:ml-[6.75rem] rounded-md border border-border p-3">
+          <AuthorLine authors={x.authors ?? []} />
+        </CollapsibleContent>
+      </Collapsible>
+      <AbstractDialog open={open} onOpenChange={setOpen} showLink
+        item={{ title: x.title, kind: "oral", session, time: `${x.start_time}–${x.end_time}`, presenter, presenterAffiliation: x.presenter_affiliation,
+          authors: x.authors ?? [], doi: x.doi, slug: publication ? x.publication_slug : null, publication }} />
+    </li>
+  );
+};
+
+const DaySchedule = ({ day, slots, publications }: { day: ProgramDay; slots: PublicSlot[]; publications: Publication[] }) => (
   <div>
     <h3 className="font-semibold text-foreground mb-3">
       {day.label} <span className="text-muted-foreground font-normal">— {day.date}</span>
@@ -129,25 +155,7 @@ const DaySchedule = ({ day, slots }: { day: ProgramDay; slots: PublicSlot[] }) =
             {slots.some((x) => x.session_id === r.id && x.kind === "oral") ? (
               <ul className="mt-2 divide-y divide-border">
                 {slots.filter((x) => x.session_id === r.id && x.kind === "oral").map((x) => (
-                  <li key={x.title} className="py-1.5 text-sm">
-                    <Collapsible>
-                      <div className="flex gap-3">
-                        <span className="font-mono text-xs text-muted-foreground w-24 shrink-0 pt-0.5">{x.start_time}–{x.end_time}</span>
-                        <span className="min-w-0 flex-1">
-                          {x.publication_slug ? <Link className="text-primary hover:underline" to={"/abstracts/"+x.publication_slug}>{x.title}</Link> : <span className="text-foreground">{x.title}</span>}
-                          {x.presenter && <span className="block text-xs text-muted-foreground">{x.presenter}{x.on_behalf_of ? ` on behalf of ${x.on_behalf_of}` : ""}{x.presenter_affiliation ? ` · ${x.presenter_affiliation}` : ""}</span>}
-                        </span>
-                        <CollapsibleTrigger asChild><Button size="sm" variant="ghost" className="h-7 px-2 text-xs shrink-0 [&[data-state=open]>svg]:rotate-180">Details<ChevronDown size={14} className="transition-transform" /></Button></CollapsibleTrigger>
-                      </div>
-                      <CollapsibleContent className="mt-2 ml-0 sm:ml-[6.75rem] space-y-2 rounded-md border border-border p-3">
-                        <ol className="list-decimal pl-4 space-y-0.5 text-xs">
-                          {(x.authors ?? []).map((au, i) => <li key={i}><span className="font-medium">{au.name}</span>{au.affiliation ? <span className="text-muted-foreground"> — {au.affiliation}</span> : null}</li>)}
-                        </ol>
-                        <p className="text-xs">DOI: {x.doi ? <a className="text-primary hover:underline" href={"https://doi.org/"+x.doi} target="_blank" rel="noopener noreferrer">{x.doi}</a> : <span className="text-muted-foreground">to be assigned</span>}</p>
-                        <CiteBox item={{ title: x.title, creators: (x.authors ?? []).map((a) => ({ name: a.name })), doi: x.doi, slug: x.publication_slug ?? x.title.slice(0, 40) }} />
-                      </CollapsibleContent>
-                    </Collapsible>
-                  </li>
+                  <TalkRow key={x.title} x={x} session={`${r.id} ${r.title}`} publication={publications.find((p) => p.slug === x.publication_slug) ?? null} />
                 ))}
               </ul>
             ) : (
@@ -249,7 +257,7 @@ const Program = () => {
           </CardHeader>
           <CardContent className="grid lg:grid-cols-2 gap-6">
             {shiftedProgramme(programDays, countTalks(slots.filter((x) => x.kind === "oral").map((x) => ({ sessionId: x.session_id })))).map((d) => (
-              <DaySchedule key={d.label} day={d} slots={slots} />
+              <DaySchedule key={d.label} day={d} slots={slots} publications={publications} />
             ))}
           </CardContent>
         </Card>

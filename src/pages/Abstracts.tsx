@@ -1,34 +1,177 @@
-import { CiteBox } from '@/components/CiteBox';
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { Helmet } from 'react-helmet-async';
-import { FileText, Download, ExternalLink, Copy, ArrowLeft, Search } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { usePublishedAbstracts } from '@/hooks/usePublishedAbstracts';
-import { citation, landingUrl } from '../../supabase/functions/_shared/publication';
-import { toast } from 'sonner';
-const labels:Record<string,string>={oral:'Oral presentation',online:'Online abstract',invited:'Invited talk',book:'Abstract book'};
-export default function Abstracts(){
- const {slug}=useParams();const {data:items=[],isLoading,error,refetch}=usePublishedAbstracts();const [search,setSearch]=useState('');
- const item=items.find(p=>p.slug===slug);
- if(isLoading)return <div className="container py-16" role="status">Loading abstracts…</div>;
- if(error)return <div className="container py-16"><p>Abstracts could not be loaded.</p><Button onClick={()=>refetch()}>Try again</Button></div>;
- if(slug&&!item)return <div className="container py-16 space-y-4"><h1 className="text-3xl font-bold">Abstract not published</h1><p className="text-muted-foreground">This abstract has not been released for public access.</p><Button asChild variant="outline"><Link to="/abstracts"><ArrowLeft/>All abstracts</Link></Button><Helmet><meta name="robots" content="noindex"/></Helmet></div>;
- if(item){const cite=citation(item);const url=landingUrl(item.slug);return <article className="container max-w-4xl py-12 px-4">
-  <Helmet><title>{item.title} | AIinRT2027</title><meta name="description" content={item.abstract_text.slice(0,155)}/><link rel="canonical" href={url}/><meta property="og:title" content={item.title}/><meta property="og:url" content={url}/><meta name="citation_title" content={item.title}/>{item.creators.map(c=><meta key={c.name} name="citation_author" content={c.name}/>)}<meta name="citation_conference_title" content="AIinRT2027"/><meta name="citation_publication_date" content="2027/04/01"/><meta name="citation_doi" content={item.doi}/><meta name="citation_pdf_url" content={item.pdf_url}/><script type="application/ld+json">{JSON.stringify({'@context':'https://schema.org','@type':'ScholarlyArticle',headline:item.title,author:item.creators.map(c=>({'@type':'Person',name:c.name})),identifier:'https://doi.org/'+item.doi,url,abstract:item.abstract_text,license:'https://creativecommons.org/licenses/by/4.0/',datePublished:item.published_at,encoding:{'@type':'MediaObject',contentUrl:item.pdf_url,encodingFormat:'application/pdf'}})}</script></Helmet>
-  <Link to="/abstracts" className="text-primary text-sm inline-flex items-center gap-2 mb-8"><ArrowLeft size={16}/>All abstracts</Link>
-  <div className="flex flex-wrap gap-2 mb-4"><Badge>{labels[item.kind]}</Badge>{item.session_name&&<Badge variant="outline">{item.session_name}</Badge>}</div>
-  <h1 className="text-3xl md:text-4xl font-bold leading-tight mb-6 break-words">{item.title}</h1>
-  <ul className="space-y-1 mb-8">{item.creators.map((c,i)=><li key={i}><span className="font-semibold">{c.name}</span>{c.affiliation&&<span className="text-muted-foreground"> · {c.affiliation}</span>}</li>)}</ul>
-  <div className="flex flex-wrap gap-3 mb-10"><Button asChild><a href={item.pdf_url} target="_blank" rel="noopener noreferrer"><Download size={16}/>PDF with figures</a></Button><Button asChild variant="outline"><a href={'https://doi.org/'+item.doi} target="_blank" rel="noopener noreferrer"><ExternalLink size={16}/>{item.doi}</a></Button><Button asChild variant="outline"><a href={item.record_url} target="_blank" rel="noopener noreferrer">Zenodo record</a></Button></div>
-  <h2 className="text-xl font-bold mb-4">Abstract</h2><p className="whitespace-pre-wrap leading-relaxed break-words">{item.abstract_text}</p>
-  <section className="border-t border-border mt-10 pt-8"><h2 className="text-xl font-bold mb-4">Cite this</h2><Tabs defaultValue="apa"><TabsList><TabsTrigger value="apa">APA</TabsTrigger><TabsTrigger value="bibtex">BibTeX</TabsTrigger></TabsList>{(['apa','bibtex'] as const).map(k=><TabsContent key={k} value={k}><pre className="whitespace-pre-wrap break-words text-sm bg-muted p-4 rounded-md">{cite[k]}</pre><Button variant="ghost" className="mt-2" onClick={()=>navigator.clipboard.writeText(cite[k]).then(()=>toast.success('Citation copied.')).catch(()=>toast.error('Could not copy the citation.'))}><Copy size={16}/>Copy citation</Button></TabsContent>)}</Tabs><div className="mt-4"><h3 className="text-sm font-semibold mb-2">Download citation</h3><CiteBox item={item}/></div><p className="text-sm text-muted-foreground mt-4">Creative Commons Attribution 4.0 · AIinRT2027, Utrecht, 1–2 April 2027</p></section>
- </article>;}
- const visible=items.filter(p=>`${p.title} ${p.creators.map(c=>c.name).join(' ')} ${p.session_name??''}`.toLowerCase().includes(search.toLowerCase()));
- return <div className="container max-w-5xl py-12 px-4"><Helmet><title>Published abstracts | AIinRT2027</title><meta name="description" content="Accepted oral and online abstracts and invited talks from AIinRT2027, with permanent DOI citations and archived PDFs."/><link rel="canonical" href={landingUrl('').replace(/\/$/,'')}/></Helmet><div className="border-b border-border pb-8 mb-8"><h1 className="text-4xl font-bold mb-4">AIinRT2027 abstracts</h1><p className="text-muted-foreground">Utrecht · 1–2 April 2027</p></div><div className="relative mb-8"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/><Input aria-label="Search published abstracts" className="pl-9" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search titles, authors or sessions"/></div>
- {!items.length?<div className="py-10 border-t border-border"><FileText className="text-primary mb-4"/><h2 className="text-xl font-semibold">Abstracts will appear after publication</h2><p className="text-muted-foreground mt-2">Accepted abstracts and invited talks will be available here once released by the organisers.</p></div>:<Tabs defaultValue="oral"><TabsList className="h-auto flex flex-wrap justify-start">{Object.entries(labels).map(([k,v])=><TabsTrigger key={k} value={k}>{v} ({items.filter(p=>p.kind===k).length})</TabsTrigger>)}</TabsList>{Object.keys(labels).map(k=><TabsContent key={k} value={k}><ul className="divide-y divide-border">{visible.filter(p=>p.kind===k).sort((a,b)=>(a.session_name??'').localeCompare(b.session_name??'')||a.slug.localeCompare(b.slug,undefined,{numeric:true})).map(p=><li key={p.slug} className="py-6"><p className="text-xs text-secondary mb-2">{p.session_name??labels[p.kind]}</p><Link to={'/abstracts/'+p.slug} className="text-xl font-semibold text-primary hover:underline break-words">{p.title}</Link><p className="text-sm text-muted-foreground mt-2">{p.creators.map(c=>c.name).join(', ')}</p><p className="font-mono text-xs mt-2 break-all">DOI {p.doi}</p></li>)}</ul>{!visible.some(p=>p.kind===k)&&<p className="py-6 text-muted-foreground">No published items in this section.</p>}</TabsContent>)}</Tabs>}
- </div>;
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Helmet } from "react-helmet-async";
+import { ArrowLeft, Download, FileText, Loader2, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { toast } from "sonner";
+import { usePublishedAbstracts, type Publication } from "@/hooks/usePublishedAbstracts";
+import { AbstractDialog, KIND_TAG } from "@/components/AbstractDialog";
+import { AuthorLine } from "@/components/AuthorLine";
+import { NO_SESSION, sessionOf } from "@/lib/abstractBook";
+import { landingUrl } from "../../supabase/functions/_shared/publication";
+
+const ALL = "all";
+
+function ItemMeta({ item }: { item: Publication }) {
+  const url = landingUrl(item.slug);
+  return (
+    <Helmet>
+      <title>{item.title} | AIinRT2027</title>
+      <meta name="description" content={item.abstract_text.slice(0, 155)} />
+      <link rel="canonical" href={url} />
+      <meta property="og:title" content={item.title} />
+      <meta property="og:url" content={url} />
+      <meta name="citation_title" content={item.title} />
+      {item.creators.map((c) => <meta key={c.name} name="citation_author" content={c.name} />)}
+      <meta name="citation_conference_title" content="AIinRT2027" />
+      <meta name="citation_publication_date" content="2027/04/01" />
+      <meta name="citation_doi" content={item.doi} />
+      <meta name="citation_pdf_url" content={item.pdf_url} />
+      <script type="application/ld+json">{JSON.stringify({ "@context": "https://schema.org", "@type": "ScholarlyArticle", headline: item.title, author: item.creators.map((c) => ({ "@type": "Person", name: c.name })), identifier: "https://doi.org/" + item.doi, url, abstract: item.abstract_text, license: "https://creativecommons.org/licenses/by/4.0/", datePublished: item.published_at, encoding: { "@type": "MediaObject", contentUrl: item.pdf_url, encodingFormat: "application/pdf" } })}</script>
+    </Helmet>
+  );
+}
+
+export default function Abstracts() {
+  const { slug } = useParams();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const { data: all = [], isLoading, error, refetch } = usePublishedAbstracts();
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [progress, setProgress] = useState("");
+
+  const session = params.get("session") ?? ALL;
+  const search = params.get("q") ?? "";
+  const setParam = (k: string, v: string) => setParams((prev) => { const n = new URLSearchParams(prev); if (v && v !== ALL) n.set(k, v); else n.delete(k); return n; }, { replace: true });
+
+  const items = useMemo(() => all.filter((p) => p.kind !== "book"), [all]);
+  const books = useMemo(() => all.filter((p) => p.kind === "book"), [all]);
+  const sessionNames = useMemo(() => [...new Set(items.map(sessionOf))].sort((a, b) => Number(a === NO_SESSION) - Number(b === NO_SESSION) || a.localeCompare(b)), [items]);
+  const inSession = useMemo(() => items.filter((p) => session === ALL || sessionOf(p) === session), [items, session]);
+  const visible = useMemo(() => inSession
+    .filter((p) => `${p.title} ${p.creators.map((c) => c.name).join(" ")} ${p.session_name ?? ""}`.toLowerCase().includes(search.toLowerCase()))
+    .sort((a, b) => sessionOf(a).localeCompare(sessionOf(b)) || a.kind.localeCompare(b.kind) || a.slug.localeCompare(b.slug, undefined, { numeric: true })), [inSession, search]);
+
+  const item = slug ? all.find((p) => p.slug === slug) : undefined;
+  const listPath = { pathname: "/abstracts", search: params.toString() ? `?${params}` : "" };
+
+  if (isLoading) return <div className="container py-16" role="status">Loading abstracts…</div>;
+  if (error) return <div className="container py-16"><p>Abstracts could not be loaded.</p><Button onClick={() => refetch()}>Try again</Button></div>;
+  if (slug && !item) return (
+    <div className="container py-16 space-y-4">
+      <h1 className="text-3xl font-bold">Abstract not published</h1>
+      <p className="text-muted-foreground">This abstract has not been released for public access.</p>
+      <Button asChild variant="outline"><Link to="/abstracts"><ArrowLeft />All abstracts</Link></Button>
+      <Helmet><meta name="robots" content="noindex" /></Helmet>
+    </div>
+  );
+
+  const toggle = (s: string, on: boolean) => setPicked((prev) => { const n = new Set(prev); if (on) n.add(s); else n.delete(s); return n; });
+  const chosen = picked.size ? items.filter((p) => picked.has(p.slug)) : inSession;
+  const downloadBook = async () => {
+    if (!chosen.length) return;
+    setProgress("Preparing the abstract book…");
+    try {
+      const { abstractBook } = await import("@/lib/abstractBook");
+      const label = picked.size ? `Selection of ${chosen.length} abstracts` : session === ALL ? "All published abstracts" : session;
+      const blob = await abstractBook(chosen, (n) => setProgress(`Adding abstract ${n} of ${chosen.length}…`), label);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `AIinRT2027-abstract-book${picked.size ? "-selection" : session === ALL ? "" : "-" + session.replace(/[^a-zA-Z0-9]+/g, "-").replace(/-$/, "")}.pdf`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      toast.success(`Abstract book with ${chosen.length} abstracts downloaded.`);
+    } catch (e) { toast.error((e as Error).message || "Could not build the abstract book."); }
+    finally { setProgress(""); }
+  };
+
+  return (
+    <div className="container max-w-5xl py-12 px-4">
+      {item ? <ItemMeta item={item} /> : (
+        <Helmet>
+          <title>Published abstracts | AIinRT2027</title>
+          <meta name="description" content="Accepted oral and online abstracts and invited talks from AIinRT2027, with permanent DOI citations and archived PDFs." />
+          <link rel="canonical" href={landingUrl("").replace(/\/$/, "")} />
+        </Helmet>
+      )}
+      <div className="border-b border-border pb-8 mb-8">
+        <h1 className="text-4xl font-bold mb-4">AIinRT2027 abstracts</h1>
+        <p className="text-muted-foreground">Utrecht · 1–2 April 2027</p>
+      </div>
+
+      {!items.length && !books.length ? (
+        <div className="py-10 border-t border-border">
+          <FileText className="text-primary mb-4" />
+          <h2 className="text-xl font-semibold">Abstracts will appear after publication</h2>
+          <p className="text-muted-foreground mt-2">Accepted abstracts and invited talks will be available here once released by the organisers.</p>
+        </div>
+      ) : (
+        <>
+          {books.map((b) => (
+            <div key={b.slug} className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4">
+              <div className="min-w-0">
+                <p className="font-semibold">{b.title}</p>
+                <p className="font-mono text-xs text-muted-foreground break-all">DOI {b.doi}</p>
+              </div>
+              <Button asChild variant="outline"><a href={b.pdf_url} target="_blank" rel="noopener noreferrer"><Download size={16} />Official abstract book</a></Button>
+            </div>
+          ))}
+
+          <div className="relative mb-4">
+            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+            <Input aria-label="Search published abstracts" className="pl-9" value={search} onChange={(e) => setParam("q", e.target.value)} placeholder="Search titles, authors or sessions" />
+          </div>
+
+          <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Session">
+            {[ALL, ...sessionNames].map((s) => (
+              <Button key={s} size="sm" variant={session === s ? "default" : "outline"} aria-pressed={session === s} onClick={() => setParam("session", s)}>
+                {s === ALL ? "All sessions" : s} ({s === ALL ? items.length : items.filter((p) => sessionOf(p) === s).length})
+              </Button>
+            ))}
+          </div>
+
+          <div className="mb-6 flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 p-3 text-sm">
+            <Button size="sm" onClick={downloadBook} disabled={Boolean(progress) || !chosen.length}>
+              {progress ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              Download abstract book (PDF)
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setPicked((prev) => new Set([...prev, ...visible.map((p) => p.slug)]))} disabled={!visible.length}>
+              {session === ALL ? "Select all shown" : "Select all in this session"}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())} disabled={!picked.size}>Clear</Button>
+            <span className="text-muted-foreground" role="status">
+              {progress || (picked.size ? `${picked.size} selected` : `Nothing ticked: the book will contain ${session === ALL ? "all" : "this session's"} ${inSession.length} abstracts.`)}
+            </span>
+          </div>
+
+          <ul className="divide-y divide-border">
+            {visible.map((p) => (
+              <li key={p.slug} className="flex gap-3 py-5">
+                <Checkbox className="mt-1.5" checked={picked.has(p.slug)} onCheckedChange={(v) => toggle(p.slug, v === true)} aria-label={`Select ${p.title}`} />
+                <div className="min-w-0 flex-1">
+                  <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                    <Badge variant={p.kind === "online" ? "secondary" : "default"}>{KIND_TAG[p.kind] ?? p.kind}</Badge>
+                    <span className="text-xs text-muted-foreground">{sessionOf(p)}</span>
+                  </div>
+                  <Link to={{ pathname: "/abstracts/" + p.slug, search: listPath.search }} className="text-lg font-semibold text-primary hover:underline break-words">{p.title}</Link>
+                  <AuthorLine authors={p.creators} className="mt-2" />
+                  <p className="font-mono text-xs mt-2 break-all text-muted-foreground">DOI {p.doi}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {!visible.length && <p className="py-6 text-muted-foreground">No published abstracts match.</p>}
+        </>
+      )}
+
+      <AbstractDialog
+        open={Boolean(item)}
+        onOpenChange={(o) => { if (!o) navigate(listPath); }}
+        item={item ? { title: item.title, kind: item.kind, session: item.session_name, authors: item.creators, doi: item.doi, slug: item.slug, publication: item } : null}
+      />
+    </div>
+  );
 }

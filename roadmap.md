@@ -26,3 +26,8 @@
 - [x] Add provisional decision, status, note and DOI to the Excel export, with per-session counts.
 - [x] Add "Download programme (Word)" on the SOC page.
 - [ ] Real provisional DOIs: appear after an admin confirms decisions and prepares the DOI drafts in the publication tab.
+
+# Leaner programme, abstract pop-up, abstract book by session
+- [x] Presenter only with talk times on the Program page, programme PDF and Word programme.
+- [x] "Authors" toggle with superscript affiliations; abstract pop-up on Program and Abstracts pages.
+- [x] Abstracts page: session filter, Oral/Online tags, selection and abstract book download (download of real archived PDFs not tried: nothing is published yet).

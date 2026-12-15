@@ -15,7 +15,8 @@ export type ProgrammeAbstract = {
 };
 export type SavedSlot = { abstract_id: string; session_id: string; position: number };
 
-export type ProgrammeEntry = { time: string | null; title: string; presenter: string; affiliation: string | null; authors: string[]; doi: string };
+/** One talk or online abstract: presenter only, like the expert talk; full author lists stay on the website. */
+export type ProgrammeEntry = { time: string | null; title: string; presenter: string; affiliation: string | null; doi: string };
 export type ProgrammeRow =
   | { kind: "item"; time: string; label: string; detail?: string }
   | { kind: "keynote"; time: string; label: string; title: string; speaker: string; affiliation: string }
@@ -34,7 +35,6 @@ function entry(a: ProgrammeAbstract, pubs: PublicationLike[], time: string | nul
   const presenter = sub ? `${sub.name} on behalf of ${sub.on_behalf_of_name ?? own?.name ?? "the authors"}` : own?.name ?? "";
   return {
     time, title: a.title, presenter, affiliation: (sub ?? own)?.affiliation ?? null,
-    authors: listed.map((x) => (x.affiliation ? `${x.name} (${x.affiliation})` : x.name)),
     doi: doiText(pubs, a.id),
   };
 }
@@ -101,10 +101,9 @@ const cell = (children: Paragraph[], width: number, fill?: string) =>
     shading: fill ? { fill, type: ShadingType.CLEAR, color: "auto" } : undefined });
 
 const entryParas = (e: ProgrammeEntry, withTime: boolean): Paragraph[] => [
-  para([...(withTime ? [run(`${e.time ?? "time to be set"}  `, { color: GREY, size: 18 })] : []), run(e.title, { bold: true })], { before: 80, after: 20 }),
-  para([run(e.presenter, { color: BLUE }), ...(e.affiliation ? [run(` · ${e.affiliation}`, { color: GREY })] : [])], { after: 20 }),
-  para([run("Authors: ", { bold: true, size: 18 }), run(e.authors.join("; "), { size: 18 })], { after: 20 }),
-  para([run("DOI: ", { bold: true, size: 18 }), run(e.doi, { size: 18 })], { after: 60 }),
+  para([...(withTime ? [run(`${e.time ?? "time to be set"}  `, { color: GREY, size: 18, bold: true })] : []), run(e.title, { bold: true })], { before: 80, after: 20 }),
+  para([run(e.presenter, { italics: true, color: GREY, size: 18 }), ...(e.affiliation ? [run(` — ${e.affiliation}`, { italics: true, color: GREY, size: 18 })] : []),
+    run(`   DOI: ${e.doi}`, { color: GREY, size: 16 })], { after: 60 }),
 ];
 
 export function renderProgrammeDocument(m: ProgrammeModel, exportedOn: string): Document {

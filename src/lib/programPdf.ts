@@ -132,7 +132,7 @@ export async function downloadProgramPdf() {
       const affLines = affFirst.length > 1 ? [affFirst[0], ...doc.splitTextToSize(affFirst.slice(1).join(" "), tw)] : affFirst;
       const bh = 4.3 + titleLines.length * 4 + affLines.length * 3.6 + 0.6;
       const talks = slots.filter((x) => x.session_id === r.id && x.kind === "oral");
-      const talkLines = talks.map((x) => doc.setFont("helvetica", "normal").setFontSize(8).splitTextToSize(`${x.title}${x.presenter ? " — " + x.presenter : ""}`, contentW - 20));
+      const talkLines = talks.map((x) => doc.setFont("helvetica", "normal").setFontSize(8).splitTextToSize(`${x.title}${x.presenter ? " — " + x.presenter + (x.on_behalf_of ? " on behalf of " + x.on_behalf_of : "") : ""}`, contentW - 26));
       const talksH = talks.length ? talkLines.reduce((n, l) => n + l.length * 3.4 + 0.8, 1) : 0;
       const boxH = 7.5 + bh + 5 + talksH;
       doc.setDrawColor(...border).setLineWidth(0.3).setFillColor(255, 255, 255);
@@ -160,9 +160,9 @@ export async function downloadProgramPdf() {
         let ty = by + bh + 4;
         talks.forEach((x, k) => {
           doc.setFont("courier", "normal").setFontSize(7.5).setTextColor(...muted);
-          doc.text(`${x.start_time}`, contentX, ty);
+          doc.text(`${x.start_time}–${x.end_time}`, contentX, ty);
           doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(...fg);
-          doc.text(talkLines[k], contentX + 18, ty);
+          doc.text(talkLines[k], contentX + 24, ty);
           ty += talkLines[k].length * 3.4 + 0.8;
         });
       } else {
