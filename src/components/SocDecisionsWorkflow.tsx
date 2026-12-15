@@ -1,4 +1,5 @@
 import { suggestOnline } from "@/lib/onlineSuggestion";
+import { reassignSession, type SessionAssignment } from "@/lib/sessionReassignment";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { ArrowDown, ArrowUp, CalendarCheck, Lock, LockOpen, Mail, Send, Sparkles, Loader2 } from "lucide-react";
@@ -45,22 +46,22 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<any>(null);
   const [topics, setTopics] = useState<{ id: string; name: string }[]>([]);
-  const [topicOf, setTopicOf] = useState<Map<string, { topic_id: string | null; original_topic_id: string | null }>>(new Map());
+  const [topicOf, setTopicOf] = useState<Map<string, SessionAssignment>>(new Map());
   const topicName = (id: string | null) => topics.find((t) => t.id === id)?.name ?? null;
   const sessionOf = (a: WorkflowAbstract) => (topicOf.has(a.id) ? topicName(topicOf.get(a.id)!.topic_id) : a.topic);
   useEffect(() => {
     supabase.from("topics").select("id, name").order("display_order").then(({ data }) => setTopics(data ?? []));
-    supabase.from("abstracts").select("id, topic_id, original_topic_id").then(({ data }) =>
-      setTopicOf(new Map((data ?? []).map((r) => [r.id, { topic_id: r.topic_id, original_topic_id: r.original_topic_id }]))));
+    supabase.from("abstracts").select("id, topic_id, original_topic_id, second_topic_id").then(({ data }) =>
+      setTopicOf(new Map((data ?? []).map((r) => [r.id, { topic_id: r.topic_id, original_topic_id: r.original_topic_id, second_topic_id: r.second_topic_id }]))));
   }, []);
   const changeSession = async (id: string, topicId: string) => {
     const cur = topicOf.get(id);
-    const original = cur?.original_topic_id ?? cur?.topic_id ?? null;
-    const next = { topic_id: topicId, original_topic_id: original === topicId ? null : original };
+    if (!cur || cur.topic_id === topicId) return;
+    const next = reassignSession(cur, topicId);
     const { error } = await supabase.from("abstracts").update(next).eq("id", id);
     if (error) return toast.error(error.message);
     setTopicOf((m) => new Map(m).set(id, next));
-    toast.success("Session updated.");
+    toast.success("Session updated; the decision is unchanged.");
   };
 
   const load = useCallback(async () => {
@@ -217,7 +218,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                           <div className="text-xs text-muted-foreground">{a.firstAuthor} · {a.reviewCount} reviews</div>
                         </td>
                         <td className="py-2 pr-2">
-                          <select className={`${selectCls} max-w-[14rem]`} disabled={locked} aria-label="Session"
+                          <select className={`${selectCls} max-w-[14rem]`} aria-label="Session"
                             value={topicOf.get(a.id)?.topic_id ?? ""} onChange={(e) => changeSession(a.id, e.target.value)}>
                             <option value="" disabled>No session</option>
                             {topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
