@@ -16,4 +16,4 @@
 - Update `SocDecisionsWorkflow.tsx` so only the decision and note controls use the confirmation lock; the category control does not.
 - Make the category update handle the existing `abstracts_second_topic_differs` constraint when the new primary category equals the second choice, while retaining original-category tracking.
 - Add focused tests for unrestricted category choices, confirmed-decision independence, repeated moves/original-category tracking and the second-choice constraint case.
-- Run the test suite and verify in the SOC page that a confirmed abstract can move to an author-un suggested category, with counts and grouping updating and its decision unchanged.
+- Run the test suite and verify in the SOC page that a confirmed abstract can move to an category the authors did not suggest, with counts and grouping updating and its decision unchanged.
