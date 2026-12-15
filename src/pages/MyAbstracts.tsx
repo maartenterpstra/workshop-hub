@@ -18,6 +18,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import { formatAmsterdam } from "@/lib/formatDate";
+import { officialDecisionsMap } from "@/lib/officialDecisions";
 
 interface AbstractSummary {
   id: string;
@@ -89,8 +90,8 @@ const MyAbstracts = () => {
   const [decisions, setDecisions] = useState<Record<string, { decision: string; note: string | null }>>({});
   useEffect(() => {
     if (!user) return;
-    supabase.from("abstract_decisions").select("abstract_id, decision, note")
-      .then(({ data }) => setDecisions(Object.fromEntries((data ?? []).map((d) => [d.abstract_id, d]))));
+    supabase.from("abstract_decisions").select("abstract_id, decision, note, emailed_at").not("emailed_at", "is", null)
+      .then(({ data }) => setDecisions(officialDecisionsMap(data)));
   }, [user]);
 
   const toggleWithdraw = async (abstract: AbstractSummary, restore: boolean) => {

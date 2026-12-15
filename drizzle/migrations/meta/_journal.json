@@ -330,6 +330,13 @@
       "when": 1797347655479,
       "tag": "0046_super_admin_exempt_from_own_abstract_rule",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797360631309,
+      "tag": "0047_require_sent_decision_for_presenter_change",
+      "breakpoints": true
     }
   ]
 }
