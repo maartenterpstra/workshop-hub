@@ -16,6 +16,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import PublicationPanel from "./PublicationPanel";
+import { isOwnAbstract, isRlsRefusal } from "@/lib/ownAbstract";
 import { groupBySession } from "@/lib/groupBySession";
 import { proposeSchedule, retime, sessions, canPublish, PAPERS_PER_SESSION, type Slot } from "@/lib/proposeSchedule";
 
@@ -34,7 +35,7 @@ const selectCls = "h-9 rounded-md border border-input bg-background px-2 text-sm
 const errText = async (e: unknown) => (e instanceof FunctionsHttpError ? await e.context.text() : (e as Error)?.message ?? "Failed");
 
 const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) => {
-  const { hasRole } = useAuth();
+  const { hasRole, user } = useAuth();
   const isAdmin = hasRole("admin");
   const active = useMemo(() => abstracts.filter((a) => a.status !== "withdrawn"), [abstracts]);
   const byId = useMemo(() => new Map(abstracts.map((a) => [a.id, a])), [abstracts]);
@@ -47,13 +48,22 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
   const [preview, setPreview] = useState<any>(null);
   const [topics, setTopics] = useState<{ id: string; name: string }[]>([]);
   const [topicOf, setTopicOf] = useState<Map<string, SessionAssignment>>(new Map());
+  // Abstracts the signed-in admin submitted or is listed on: the other admin decides those.
+  const [ownIds, setOwnIds] = useState<Set<string>>(new Set());
+  const [numberOf, setNumberOf] = useState<Map<string, number | null>>(new Map());
   const topicName = (id: string | null) => topics.find((t) => t.id === id)?.name ?? null;
   const sessionOf = (a: WorkflowAbstract) => (topicOf.has(a.id) ? topicName(topicOf.get(a.id)!.topic_id) : a.topic);
   useEffect(() => {
     supabase.from("topics").select("id, name").order("display_order").then(({ data }) => setTopics(data ?? []));
-    supabase.from("abstracts").select("id, topic_id, original_topic_id, second_topic_id").then(({ data }) =>
-      setTopicOf(new Map((data ?? []).map((r) => [r.id, { topic_id: r.topic_id, original_topic_id: r.original_topic_id, second_topic_id: r.second_topic_id }]))));
-  }, []);
+    supabase.from("abstracts").select("id, abstract_number, submitted_by, topic_id, original_topic_id, second_topic_id, authors:abstract_authors(email)").then(({ data }) => {
+      setTopicOf(new Map((data ?? []).map((r) => [r.id, { topic_id: r.topic_id, original_topic_id: r.original_topic_id, second_topic_id: r.second_topic_id }])));
+      setNumberOf(new Map((data ?? []).map((r) => [r.id, r.abstract_number])));
+      setOwnIds(new Set((data ?? []).filter((r) => isOwnAbstract(r as any, user?.id, user?.email)).map((r) => r.id)));
+    });
+  }, [user?.id, user?.email]);
+  const OWN_MSG = "You are an author of this abstract; the other admin must decide it.";
+  const label = (id: string) => (numberOf.get(id) != null ? `#${numberOf.get(id)}` : "an unnumbered abstract");
+  const waiting = active.filter((a) => ownIds.has(a.id) && !decisions.get(a.id)?.confirmed_at);
   const changeSession = async (id: string, topicId: string) => {
     const cur = topicOf.get(id);
     if (!cur || cur.topic_id === topicId) return;
@@ -82,26 +92,36 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
 
   // ---- Step 1: decisions ----
   const saveDecision = async (id: string, patch: Partial<DecisionRow>) => {
+    if (ownIds.has(id)) return toast.error(OWN_MSG);
     const cur = decisions.get(id);
     const row = { abstract_id: id, decision: patch.decision ?? cur?.decision ?? "oral", note: patch.note !== undefined ? patch.note : cur?.note ?? null };
     const { error } = await supabase.from("abstract_decisions").upsert(row);
-    if (error) return toast.error(error.message);
+    if (error) return toast.error(isRlsRefusal(error) ? OWN_MSG : error.message);
     setDecisions((m) => new Map(m).set(id, { ...(cur ?? { confirmed_at: null, emailed_at: null }), ...row } as DecisionRow));
   };
 
   const confirmAll = async () => {
     setBusy(true);
     const now = new Date().toISOString();
+    let confirmed = 0;
+    let failed = false;
+    const left: string[] = [];
     for (const a of active) {
-      const d = decisions.get(a.id)!;
-      if (d.confirmed_at) continue;
-      const { error } = await supabase.from("abstract_decisions").update({
+      const d = decisions.get(a.id);
+      if (!d || d.confirmed_at) continue;
+      if (ownIds.has(a.id)) { left.push(label(a.id)); continue; }
+      const { data, error } = await supabase.from("abstract_decisions").update({
         confirmed_at: now,
-      }).eq("abstract_id", a.id);
-      if (error) { toast.error(error.message); break; }
+      }).eq("abstract_id", a.id).select("abstract_id");
+      if (error) { toast.error(error.message); failed = true; break; }
+      // The database silently skips rows this admin may not change.
+      if (data?.length) confirmed += 1; else left.push(label(a.id));
     }
     setBusy(false);
-    toast.success("Decisions confirmed and locked.");
+    if (!failed) {
+      if (left.length) toast.warning(`${confirmed} decisions confirmed. ${left.length} left for the other admin: ${left.join(", ")}.`);
+      else toast.success(`${confirmed} decisions confirmed and locked.`);
+    }
     load();
   };
 
@@ -184,6 +204,11 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
           </TabsList>
 
           <TabsContent value="decisions" className="space-y-4">
+            {isAdmin && waiting.length > 0 && (
+              <p className="rounded-md border border-secondary/40 bg-secondary/10 px-3 py-2 text-sm" data-testid="own-abstracts-note">
+                {waiting.length} abstract{waiting.length === 1 ? "" : "s"} where you are an author wait{waiting.length === 1 ? "s" : ""} for the other admin: {waiting.map((a) => label(a.id)).join(", ")}.
+              </p>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-left text-muted-foreground">
@@ -210,12 +235,14 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                       ...g.items.map((a, i) => {
                     const d = decisions.get(a.id);
                     const locked = Boolean(d?.confirmed_at);
+                    const own = isAdmin && ownIds.has(a.id);
                     return (
                       <tr key={a.id} className={`align-top ${i === PAPERS_PER_SESSION ? "border-t-2 border-dashed border-secondary" : "border-t border-border"}`}>
                         <td className="py-2 pr-2">
                           <div className="font-medium"><span className="mr-1 text-muted-foreground">#{i + 1}</span>{a.title}
                             {i < PAPERS_PER_SESSION && <Badge variant="secondary" className="ml-2 text-[10px]">Top {PAPERS_PER_SESSION}</Badge>}</div>
                           <div className="text-xs text-muted-foreground">{a.firstAuthor} · {a.reviewCount} reviews</div>
+                          {own && <Badge variant="outline" className="mt-1 border-secondary text-secondary">Your abstract: decided by the other admin</Badge>}
                         </td>
                         <td className="py-2 pr-2">
                           <select className={`${selectCls} max-w-[14rem]`} aria-label="Session"
@@ -229,19 +256,19 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                         </td>
                         <td className="py-2 pr-2 font-semibold">{a.avgScore?.toFixed(2) ?? "—"}</td>
                         <td className="py-2 pr-2">
-                          <select className={selectCls} disabled={locked || !isAdmin} value={d?.decision ?? ""}
+                          <select className={selectCls} disabled={locked || !isAdmin || own} aria-label="Decision" value={d?.decision ?? ""}
                             onChange={(e) => saveDecision(a.id, { decision: e.target.value as Decision })}>
                             <option value="" disabled>Choose…</option>
                             {(Object.keys(LABEL) as Decision[]).map((k) => <option key={k} value={k}>{LABEL[k]}</option>)}
                           </select>
                           {d?.emailed_at && <Badge variant="outline" className="ml-1 mt-1">emailed</Badge>}
-                          {!locked && isAdmin && suggestOnline(a.avgScore, d?.decision, threshold) && (
+                          {!locked && isAdmin && !own && suggestOnline(a.avgScore, d?.decision, threshold) && (
                             <button type="button" className="mt-1 block text-xs text-secondary hover:underline" onClick={() => saveDecision(a.id, { decision: "online" })}>
                               Suggested: online (≥ {threshold}) · apply
                             </button>)}
                         </td>
                         <td className="py-2">
-                          <Input disabled={locked || !d || !isAdmin} defaultValue={d?.note ?? ""} placeholder="Optional"
+                          <Input disabled={locked || !d || !isAdmin || own} defaultValue={d?.note ?? ""} placeholder="Optional"
                             onBlur={(e) => d && e.target.value !== (d.note ?? "") && saveDecision(a.id, { note: e.target.value || null })} />
                         </td>
                       </tr>
