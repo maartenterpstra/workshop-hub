@@ -351,6 +351,13 @@
       "when": 1797438277970,
       "tag": "0049_optimize_decision_response_policy",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797444416821,
+      "tag": "0050_require_password_change_before_abstract_writes",
+      "breakpoints": true
     }
   ]
 }

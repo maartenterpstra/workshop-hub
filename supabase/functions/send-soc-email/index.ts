@@ -12,11 +12,11 @@ const MAX_TOTAL_BYTES = 35 * 1024 * 1024;
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const html = (body: string) => `<!doctype html><html><body style="margin:0;padding:0;background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+const html = (body: string, sender: string) => `<!doctype html><html><body style="margin:0;padding:0;background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
 <div style="max-width:600px;margin:0 auto;padding:24px;">
 <div style="border-bottom:3px solid #005EB8;padding-bottom:12px;"><span style="font-size:20px;font-weight:bold;color:#005EB8;">AIinRT2027</span></div>
 <div style="font-size:14px;color:#374151;line-height:1.6;margin-top:24px;white-space:pre-wrap;">${esc(body)}</div>
-<p style="font-size:12px;color:#6b7280;margin-top:24px;">Sent to the AIinRT2027 Scientific Organizing Committee. Replies go to m.maspero@umcutrecht.nl.</p>
+<p style="font-size:12px;color:#6b7280;margin-top:24px;">Sent to the AIinRT2027 Scientific Organizing Committee. Replies go to m.maspero@umcutrecht.nl.<br>Written and sent by ${esc(sender)} from the AIinRT2027 organisers' dashboard.</p>
 </div></body></html>`;
 
 const Email = z.object({
@@ -44,6 +44,10 @@ Deno.serve(async (req) => {
     const { data: roles } = await admin0.from("user_roles").select("role").eq("user_id", uid).eq("role", "admin");
     if (!roles?.length) return json({ error: "Forbidden." }, 403);
     const admin = admin0;
+    // Every SOC email names the admin who wrote it, so a custom message cannot pass as anonymous official mail.
+    const { data: me } = await admin.from("profiles").select("full_name").eq("id", uid).maybeSingle();
+    const senderEmail = String(claims.claims.email ?? "");
+    const sender = [me?.full_name?.trim(), senderEmail && `(${senderEmail})`].filter(Boolean).join(" ") || "an AIinRT2027 administrator";
 
     let raw: unknown;
     try { raw = await req.json(); } catch { return json({ error: "Invalid JSON body." }, 400); }
@@ -82,7 +86,7 @@ Deno.serve(async (req) => {
       const r = await fetch(`${GATEWAY_URL}/emails`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${LOVABLE_API_KEY}`, "X-Connection-Api-Key": RESEND_API_KEY },
-        body: JSON.stringify({ from: FROM_ADDRESS, to, cc, reply_to: ALWAYS_CC, subject: e.subject.replace(/[\r\n]+/g, " "), html: html(e.body), attachments }),
+        body: JSON.stringify({ from: FROM_ADDRESS, to, cc, reply_to: ALWAYS_CC, subject: e.subject.replace(/[\r\n]+/g, " "), html: html(e.body, sender), attachments }),
       });
       const text = await r.text();
       const error = r.ok ? null : `[${r.status}] ${text.slice(0, 300)}`;

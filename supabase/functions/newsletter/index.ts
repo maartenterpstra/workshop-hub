@@ -88,19 +88,14 @@ serve(async (req) => {
 
     if (input.website) return json({ ok: true }); // bot
 
-    const { data: existing } = await db.from("newsletter_subscribers")
-      .select("id, unsubscribed_at, unsubscribe_token, resubscribe_sent_at").eq("email", input.email).maybeSingle();
-    if (existing && !existing.unsubscribed_at) return json({ ok: true });
-
-    // Previously unsubscribed: the public form never touches that record or emails the address,
-    // since the requester has not proven they own it. Resubscribing goes through the organisers.
-    if (existing) return json({ ok: true });
-    let row = existing;
-    {
-      const { data, error } = await db.from("newsletter_subscribers")
-        .insert({ email: input.email, name: input.name || null }).select("id, unsubscribed_at, unsubscribe_token").single();
-      if (error) throw error;
-      row = data;
+    // The public form never looks up subscribers: it only tries to add the address. An address that is
+    // already on the list (subscribed or opted out) is left untouched and gets the same answer, since the
+    // requester has not proven they own it. Resubscribing goes through the organisers.
+    const { data: row, error: insErr } = await db.from("newsletter_subscribers")
+      .insert({ email: input.email, name: input.name || null }).select("id, unsubscribe_token").single();
+    if (insErr) {
+      if (insErr.code === "23505") return json({ ok: true });
+      throw insErr;
     }
 
     const aid = await getAudienceId();
