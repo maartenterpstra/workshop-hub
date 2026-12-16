@@ -30,4 +30,4 @@
 
 - Outstanding Presentation Award nominees are derived from current session and oral decision using unrounded five-category, equal-reviewer scores (awardNominees in browser and function shared code); exact ties all qualify, email ranking includes every confirmed talk even on resends — keeps SOC tags and audience-vote eligibility consistent without storing stale flags.
 - Accounts with must_change_password cannot write abstracts, authors, disclosures, decision responses or abstract files: restrictive policies plus the aa_guard_password_changed triggers (which also cover SECURITY DEFINER functions) call private.password_ok — the browser redirect alone is not a safeguard.
-- send-soc-email names the sending admin in every message footer, and the public newsletter subscribe path only inserts (duplicate address = same OK answer), never reads newsletter_subscribers — custom staff mail stays attributable and the public form reveals and looks up nothing.
+- send-soc-email names the sending admin in each footer; newsletter subscribe only inserts (duplicate = same OK), never reads subscribers — mail stays attributable, the form reveals nothing.
