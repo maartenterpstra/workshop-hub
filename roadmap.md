@@ -1,3 +1,8 @@
+# Programme posters and publication timeline
+- [x] Show 31 talks with presenters, 10 physical posters and 36 online posters per session with full affiliations on Program, PDF and Word.
+- [x] Gate consented abstract text and author PDFs after 15 January; gate DOI links and permanent release after 2 April. A successful public-PDF check awaits the January opening; early access and invalid paths are refused.
+- [x] Add timeline wording and 146 passing tests; real PDF/Word downloads, desktop/mobile views and the closed admin release control verified without emails or permanent releases.
+
 # Outstanding Presentation Award
 - [x] Derive per-session accepted-talk nominees and show SOC tags.
 - [x] Add nominee wording to decision emails and dry runs without changing recipients.
@@ -14,7 +19,7 @@
 - [x] Public abstract pages, citations and programme links; unpublished records stay hidden.
 - [x] Invited talk records and DOI-stamped abstract-book generation.
 - [x] First-author decision emails with DOI links; tests and signed-in preparation verification.
-- [ ] Permanent release / full public book verification waits for accepted decisions, the review deadline and explicit permission per item; optional Zenodo community identifier must be supplied if community grouping is wanted.
+- [ ] Permanent release / full public book verification waits for explicit permission per item and the 3 April release opening; optional Zenodo community identifier must be supplied if community grouping is wanted.
 
 # Equal-weight SOC Excel export
 - [x] Remove separate weighted averages; keep equal-category and equal-reviewer averages.

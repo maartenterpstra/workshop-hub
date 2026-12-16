@@ -182,7 +182,7 @@ const MyAbstracts = () => {
 
       {Object.values(decisions).some((d) => isAcceptedDecision(d.decision)) && (
         <div className="rounded-md border border-secondary/40 bg-secondary/5 p-4 text-sm">
-          For every accepted abstract, confirm attendance and abstract-only CC BY 4.0 publication permission by <strong>15 January 2027, 23:59 Amsterdam time</strong>. If nobody will present a talk or physical poster, it becomes an online poster. Online posters may use the discussion PCs during breaks.
+          For every accepted abstract, confirm attendance and abstract-only CC BY 4.0 publication permission by <strong>15 January 2027, 23:59 Amsterdam time</strong>. With permission, the abstract text and original author PDF with figures appear after 15 January; DOI links become available after 2 April 2027. If nobody will present a talk or physical poster, it becomes an online poster. Online posters may use the discussion PCs during breaks.
         </div>
       )}
 

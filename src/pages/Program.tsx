@@ -1,8 +1,7 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Calendar, MapPin, Archive, AlertCircle, Clock, Download, Loader2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Link, useNavigate } from "react-router-dom";
 import { siteConfig } from "@/data/siteConfig";
@@ -12,7 +11,7 @@ import { usePublishedAbstracts, type Publication } from "@/hooks/usePublishedAbs
 import { AbstractDialog } from "@/components/AbstractDialog";
 import { AuthorLine } from "@/components/AuthorLine";
 import { usePublicSchedule, type PublicSlot } from "@/hooks/usePublicSchedule";
-import { shiftedProgramme, countTalks } from "@/lib/proposeSchedule";
+import { shiftedProgramme, countTalks, sessions } from "@/lib/proposeSchedule";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ChevronDown } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -84,7 +83,7 @@ const TalkRow = ({ x, session, publication }: { x: PublicSlot; session: string; 
   const [open, setOpen] = useState(false);
   const presenter = x.presenter ? `${x.presenter}${x.on_behalf_of ? ` on behalf of ${x.on_behalf_of}` : ""}` : null;
   return (
-    <li className="py-1.5 text-sm">
+    <li className="py-1.5 text-sm" data-testid="programme-talk">
       <Collapsible>
         <div className="flex gap-3">
           <span className="font-mono text-xs text-muted-foreground w-24 shrink-0 pt-0.5">{x.start_time}–{x.end_time}</span>
@@ -106,7 +105,7 @@ const TalkRow = ({ x, session, publication }: { x: PublicSlot; session: string; 
 };
 
 const DaySchedule = ({ day, slots, publications }: { day: ProgramDay; slots: PublicSlot[]; publications: Publication[] }) => (
-  <div>
+  <div className="min-w-0">
     <h3 className="font-semibold text-foreground mb-3">
       {day.label} <span className="text-muted-foreground font-normal">— {day.date}</span>
     </h3>
@@ -180,13 +179,55 @@ const DaySchedule = ({ day, slots, publications }: { day: ProgramDay; slots: Pub
   </div>
 );
 
+const PosterRow = ({ x, session, publication }: { x: PublicSlot; session: string; publication: Publication | null }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="border-t border-border py-4 first:border-t-0 first:pt-0 last:pb-0">
+      <button type="button" className="text-left font-semibold text-primary hover:underline" onClick={() => setOpen(true)}>{x.title}</button>
+      <AuthorLine authors={x.authors ?? []} className="mt-2" />
+      {x.doi && <p className="mt-2 font-mono text-xs text-muted-foreground">DOI {x.doi}</p>}
+      <AbstractDialog open={open} onOpenChange={setOpen} showLink
+        item={{ title: x.title, kind: x.kind, session, authors: x.authors ?? [], doi: x.doi,
+          slug: publication ? x.publication_slug : null, publication }} />
+    </li>
+  );
+};
+
+const PosterSection = ({ kind, slots, publications }: { kind: "poster" | "online"; slots: PublicSlot[]; publications: Publication[] }) => {
+  const items = slots.filter((x) => x.kind === kind);
+  if (!items.length) return null;
+  const physical = kind === "poster";
+  return (
+    <Card className="shadow-card border-0 mb-8" data-testid={physical ? "physical-posters" : "online-posters"}>
+      <CardHeader>
+        <CardTitle>{physical ? "Physical posters" : "Online posters"} ({items.length})</CardTitle>
+        <CardDescription>{physical
+          ? "Presented at the venue, grouped by session. Each DOI archives the abstract only; poster files are collected separately."
+          : "Grouped by session. No physical poster space is required; PCs are available during breaks for attending authors who wish to discuss their work."}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {sessions.map((s) => {
+          const group = items.filter((x) => x.session_id === s.id).sort((a, b) => a.title.localeCompare(b.title));
+          if (!group.length) return null;
+          const session = `${s.id} ${s.title}`;
+          return (
+            <section key={s.id} aria-labelledby={`${kind}-${s.id}`}>
+              <h3 id={`${kind}-${s.id}`} className="mb-3 font-semibold text-primary">{session} <span className="font-normal text-muted-foreground">({group.length})</span></h3>
+              <ul>{group.map((x) => <PosterRow key={`${x.kind}-${x.title}`} x={x} session={session} publication={publications.find((p) => p.slug === x.publication_slug) ?? null} />)}</ul>
+            </section>
+          );
+        })}
+      </CardContent>
+    </Card>
+  );
+};
+
 const Program = () => {
   const { data: publications = [] } = usePublishedAbstracts();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const slots = usePublicSchedule();
-  const published = slots.length > 0;
-  const physicalPosters = useMemo(() => publications.filter((p) => p.kind === "poster").sort((a, b) => (a.session_name ?? "").localeCompare(b.session_name ?? "") || a.title.localeCompare(b.title)), [publications]);
+  const published = slots.some((x) => x.kind === "oral");
 
   const handlePdf = async () => {
     setBusy(true);
@@ -218,7 +259,7 @@ const Program = () => {
         <Alert className="mb-8 border-primary/50 bg-primary/5">
           <AlertCircle className="h-4 w-4 text-primary" />
           <AlertDescription className="text-base">
-            {published ? "Final programme, including the accepted talks." : programNotice}{" "}
+            {published ? "Final programme, including accepted talks and both poster formats." : programNotice}{" "}
             <span className="block mt-1 text-sm">
               Presented work can be developed into a full paper for the{" "}
               <a href={siteConfig.specialIssueUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">
@@ -227,6 +268,10 @@ const Program = () => {
             </span>
           </AlertDescription>
         </Alert>
+
+        <div className="mb-8 rounded-lg border border-border bg-muted/30 p-4 text-sm text-muted-foreground" data-testid="publication-timeline">
+          <strong className="text-foreground">Publication timeline:</strong> authors respond by 15 January 2027. Consented abstract text and author PDFs with figures appear after 15 January; DOI links become available after 2 April 2027.
+        </div>
 
         <Card className="shadow-card border-0 mb-8">
           <CardHeader>
@@ -271,7 +316,7 @@ const Program = () => {
               Download programme (PDF)
             </Button>
           </CardHeader>
-          <CardContent className="grid lg:grid-cols-2 gap-6">
+          <CardContent className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
             {shiftedProgramme(programDays, countTalks(slots.filter((x) => x.kind === "oral").map((x) => ({ sessionId: x.session_id })))).map((d) => (
               <DaySchedule key={d.label} day={d} slots={slots} publications={publications} />
             ))}
@@ -279,16 +324,8 @@ const Program = () => {
         </Card>
 
 
-        {physicalPosters.length > 0 && (
-          <Card className="shadow-card border-0 mb-8">
-            <CardHeader><CardTitle>Physical posters</CardTitle><CardDescription>Presented at the venue. Each DOI archives the abstract only; poster files are collected separately.</CardDescription></CardHeader>
-            <CardContent><ul className="space-y-4">{physicalPosters.map((p) => (
-              <li key={p.slug}><div className="flex flex-wrap items-center gap-2"><Badge variant="secondary">Physical poster</Badge><span className="text-xs text-muted-foreground">{p.session_name}</span></div><Link to={`/abstracts/${p.slug}`} className="mt-1 block font-semibold text-primary hover:underline">{p.title}</Link><AuthorLine authors={p.creators} className="mt-1" /><p className="mt-1 font-mono text-xs text-muted-foreground">DOI {p.doi}</p></li>
-            ))}</ul></CardContent>
-          </Card>
-        )}
-
-        <Card className="bg-muted/30 border-0 mb-8"><CardContent className="pt-6 text-sm text-muted-foreground"><strong className="text-foreground">Online posters:</strong> no physical poster space is required. PCs are available during breaks for attending authors who wish to discuss their work. Browse them under <Link to="/abstracts" className="text-primary underline">Published abstracts</Link>.</CardContent></Card>
+        <PosterSection kind="poster" slots={slots} publications={publications} />
+        <PosterSection kind="online" slots={slots} publications={publications} />
 
         <div className="mb-8">
           <Button onClick={() => navigate("/submission")}>See Call for Abstracts</Button>

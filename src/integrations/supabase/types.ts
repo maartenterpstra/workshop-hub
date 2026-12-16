@@ -411,8 +411,10 @@ export type Database = {
       }
       app_config: {
         Row: {
+          abstracts_public_at: string
           author_response_closes_at: string
           debug_mode: boolean
+          dois_public_at: string
           id: boolean
           online_poster_score_threshold: number
           online_score_threshold: number
@@ -425,8 +427,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          abstracts_public_at?: string
           author_response_closes_at?: string
           debug_mode?: boolean
+          dois_public_at?: string
           id?: boolean
           online_poster_score_threshold?: number
           online_score_threshold?: number
@@ -438,8 +442,10 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          abstracts_public_at?: string
           author_response_closes_at?: string
           debug_mode?: boolean
+          dois_public_at?: string
           id?: boolean
           online_poster_score_threshold?: number
           online_score_threshold?: number
@@ -1092,6 +1098,39 @@ export type Database = {
           feedback_value: string
         }[]
       }
+      get_public_abstracts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          abstract_text: string
+          author_pdf_available: boolean
+          creators: Json
+          doi: string
+          kind: string
+          pdf_url: string
+          published_at: string
+          record_url: string
+          session_name: string
+          slug: string
+          title: string
+        }[]
+      }
+      get_public_programme: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          authors: Json
+          doi: string
+          end_time: string
+          kind: string
+          on_behalf_of: string
+          presenter: string
+          presenter_affiliation: string
+          publication_slug: string
+          session_id: string
+          slot_position: number
+          start_time: string
+          title: string
+        }[]
+      }
       get_public_schedule: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1134,6 +1173,14 @@ export type Database = {
           slot_position: number
           start_time: string
           title: string
+        }[]
+      }
+      get_publication_timeline: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          abstracts_public_at: string
+          author_response_closes_at: string
+          dois_public_at: string
         }[]
       }
       get_published_abstracts: {

@@ -358,6 +358,27 @@
       "when": 1797444416821,
       "tag": "0050_require_password_change_before_abstract_writes",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797446539346,
+      "tag": "0051_programme_posters_and_staged_publication",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797446862168,
+      "tag": "0052_gate_legacy_public_doi_reads",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797446876650,
+      "tag": "0053_keep_talks_visible_before_doi_release",
+      "breakpoints": true
     }
   ]
 }

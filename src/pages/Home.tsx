@@ -16,6 +16,9 @@ const Home = () => {
     { label: "Registration opening", date: siteConfig.registrationOpensOn },
     { label: "Abstract submission deadline", date: siteConfig.abstractSubmissionDeadline },
     { label: "Abstract decisions communicated", date: siteConfig.abstractDecisionsOn },
+    { label: "Author attendance & publication response", date: siteConfig.authorResponseDeadline },
+    { label: "Consented abstracts & author PDFs online", date: siteConfig.consentedAbstractsOn },
+    { label: "DOI links available", date: siteConfig.doisAvailableOn },
     { label: "Registration closes", date: siteConfig.registrationDeadline },
     { label: "AIinRT2027 Symposium", date: siteConfig.dates },
   ];
@@ -212,7 +215,7 @@ const Home = () => {
                     Important dates for the symposium
                   </p>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6">
+                <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
                   {timelineItems.map((item, index) => (
                     <div
                       key={item.label}

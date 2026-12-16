@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { usePublishedAbstracts, type Publication } from "@/hooks/usePublishedAbstracts";
+import { publicationPdfUrl, usePublishedAbstracts, type Publication } from "@/hooks/usePublishedAbstracts";
 import { AbstractDialog, KIND_TAG } from "@/components/AbstractDialog";
 import { AuthorLine } from "@/components/AuthorLine";
 import { NO_SESSION, sessionOf } from "@/lib/abstractBook";
@@ -17,6 +17,15 @@ const ALL = "all";
 
 function ItemMeta({ item }: { item: Publication }) {
   const url = landingUrl(item.slug);
+  const pdfUrl = publicationPdfUrl(item);
+  const structured = {
+    "@context": "https://schema.org", "@type": "ScholarlyArticle", headline: item.title,
+    author: item.creators.map((c) => ({ "@type": "Person", name: c.name })),
+    identifier: item.doi ? "https://doi.org/" + item.doi : url, url, abstract: item.abstract_text,
+    license: "https://creativecommons.org/licenses/by/4.0/",
+    ...(item.published_at ? { datePublished: item.published_at } : {}),
+    ...(pdfUrl ? { encoding: { "@type": "MediaObject", contentUrl: pdfUrl, encodingFormat: "application/pdf" } } : {}),
+  };
   return (
     <Helmet>
       <title>{item.title} | AIinRT2027</title>
@@ -28,9 +37,9 @@ function ItemMeta({ item }: { item: Publication }) {
       {item.creators.map((c) => <meta key={c.name} name="citation_author" content={c.name} />)}
       <meta name="citation_conference_title" content="AIinRT2027" />
       <meta name="citation_publication_date" content="2027/04/01" />
-      <meta name="citation_doi" content={item.doi} />
-      <meta name="citation_pdf_url" content={item.pdf_url} />
-      <script type="application/ld+json">{JSON.stringify({ "@context": "https://schema.org", "@type": "ScholarlyArticle", headline: item.title, author: item.creators.map((c) => ({ "@type": "Person", name: c.name })), identifier: "https://doi.org/" + item.doi, url, abstract: item.abstract_text, license: "https://creativecommons.org/licenses/by/4.0/", datePublished: item.published_at, encoding: { "@type": "MediaObject", contentUrl: item.pdf_url, encodingFormat: "application/pdf" } })}</script>
+      {item.doi && <meta name="citation_doi" content={item.doi} />}
+      {pdfUrl && <meta name="citation_pdf_url" content={pdfUrl} />}
+      <script type="application/ld+json">{JSON.stringify(structured)}</script>
     </Helmet>
   );
 }
@@ -101,13 +110,14 @@ export default function Abstracts() {
         <h1 className="text-4xl font-bold mb-4">AIinRT2027 abstracts</h1>
         <p className="text-muted-foreground">Utrecht · 1–2 April 2027</p>
         <p className="mt-3 max-w-3xl text-sm text-muted-foreground">Physical posters are presented at the venue. Online posters need no physical poster space; attending authors may use the provided PCs during breaks to discuss their work. DOI records archive the abstract only.</p>
+        <p className="mt-3 max-w-3xl rounded-lg border border-border bg-muted/30 p-4 text-sm text-muted-foreground" data-testid="publication-timeline"><strong className="text-foreground">Publication timeline:</strong> authors respond by 15 January 2027. With their permission, abstract text and author PDFs with figures appear after 15 January. DOI links become available after 2 April 2027.</p>
       </div>
 
       {!items.length && !books.length ? (
         <div className="py-10 border-t border-border">
           <FileText className="text-primary mb-4" />
-          <h2 className="text-xl font-semibold">Abstracts will appear after publication</h2>
-          <p className="text-muted-foreground mt-2">Accepted abstracts and invited talks will be available here once released by the organisers.</p>
+          <h2 className="text-xl font-semibold">Consented abstracts appear after 15 January 2027</h2>
+          <p className="text-muted-foreground mt-2">Only accepted abstracts with explicit author permission are shown. Their text and original PDFs with figures appear first; DOI links follow after 2 April 2027.</p>
         </div>
       ) : (
         <>
@@ -117,7 +127,7 @@ export default function Abstracts() {
                 <p className="font-semibold">{b.title}</p>
                 <p className="font-mono text-xs text-muted-foreground break-all">DOI {b.doi}</p>
               </div>
-              <Button asChild variant="outline"><a href={b.pdf_url} target="_blank" rel="noopener noreferrer"><Download size={16} />Official abstract book</a></Button>
+              {b.pdf_url && <Button asChild variant="outline"><a href={b.pdf_url} target="_blank" rel="noopener noreferrer"><Download size={16} />Official abstract book</a></Button>}
             </div>
           ))}
 
@@ -159,7 +169,7 @@ export default function Abstracts() {
                   </div>
                   <Link to={{ pathname: "/abstracts/" + p.slug, search: listPath.search }} className="text-lg font-semibold text-primary hover:underline break-words">{p.title}</Link>
                   <AuthorLine authors={p.creators} className="mt-2" />
-                  <p className="font-mono text-xs mt-2 break-all text-muted-foreground">DOI {p.doi}</p>
+                  <p className="font-mono text-xs mt-2 break-all text-muted-foreground">{p.doi ? `DOI ${p.doi}` : "DOI available after 2 April 2027, once archived."}</p>
                 </div>
               </li>
             ))}

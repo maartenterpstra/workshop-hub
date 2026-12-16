@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import type { Publication } from '@/hooks/usePublishedAbstracts';
+import { publicationPdfUrl, type Publication } from '@/hooks/usePublishedAbstracts';
 
 const TAG: Record<string, string> = { oral: 'Oral', poster: 'Physical poster', online: 'Online poster', invited: 'Invited' };
 export const NO_SESSION = 'Invited talks';
@@ -33,12 +33,15 @@ export async function abstractBook(items: Publication[], progress: (n: number) =
   const groups = bookContents(items);
   for (const g of groups) {
     y -= 6; write(g.session, 14);
-    for (const { item: p, tag } of g.items) { write(`[${tag}] ${p.title}`); write('DOI: ' + p.doi, 9); }
+    for (const { item: p, tag } of g.items) { write(`[${tag}] ${p.title}`); write(p.doi ? 'DOI: ' + p.doi : 'DOI available after 2 April 2027, once archived.', 9); }
   }
   const accepted = groups.flatMap((g) => g.items.map((x) => x.item));
   for (let i = 0; i < accepted.length; i++) {
-    const p = accepted[i]; const u = new URL(p.pdf_url);
-    if (!['https://zenodo.org', 'https://sandbox.zenodo.org'].includes(u.origin)) throw new Error('Unexpected archive PDF address.');
+    const p = accepted[i]; const pdfUrl = publicationPdfUrl(p);
+    if (!pdfUrl) throw new Error('No permitted author PDF is available for ' + p.title);
+    const u = new URL(pdfUrl);
+    const cloudOrigin = import.meta.env.VITE_SUPABASE_URL ? new URL(import.meta.env.VITE_SUPABASE_URL).origin : null;
+    if (!['https://zenodo.org', 'https://sandbox.zenodo.org', ...(cloudOrigin ? [cloudOrigin] : [])].includes(u.origin)) throw new Error('Unexpected abstract PDF address.');
     const r = await fetch(u); if (!r.ok) throw new Error('Could not download ' + p.title);
     const pdf = await PDFDocument.load(await r.arrayBuffer());
     for (const pg of await doc.copyPages(pdf, pdf.getPageIndices())) doc.addPage(pg);

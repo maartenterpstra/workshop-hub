@@ -4,6 +4,7 @@ import { siteConfig } from "@/data/siteConfig";
 import { countTalks, retime, sessionForTopic, sessions, shiftedProgramme, type Slot } from "@/lib/proposeSchedule";
 import { doiText, type DecisionLike, type PublicationLike } from "@/lib/provisional";
 import { toList } from "@/lib/toList";
+import { groupAffiliations } from "@/lib/authorAffiliations";
 
 export type ProgrammeAuthor = {
   name: string; affiliation: string | null; is_presenting: boolean; author_order: number;
@@ -15,8 +16,8 @@ export type ProgrammeAbstract = {
 };
 export type SavedSlot = { abstract_id: string; session_id: string; position: number };
 
-/** One talk or poster abstract: presenter only, like the expert talk; full author lists stay on the website. */
-export type ProgrammeEntry = { time: string | null; title: string; presenter: string; affiliation: string | null; doi: string };
+/** Talks keep presenter-only lines; posters additionally carry their full ordered author list. */
+export type ProgrammeEntry = { time: string | null; title: string; presenter: string; affiliation: string | null; doi: string; authors: ProgrammeAuthor[] };
 export type ProgrammeRow =
   | { kind: "item"; time: string; label: string; detail?: string }
   | { kind: "keynote"; time: string; label: string; title: string; speaker: string; affiliation: string }
@@ -28,7 +29,7 @@ export type ProgrammeModel = {
   talkCount: number; posterCount: number; onlineCount: number;
 };
 
-function entry(a: ProgrammeAbstract, pubs: PublicationLike[], time: string | null): ProgrammeEntry {
+function entry(a: ProgrammeAbstract, pubs: PublicationLike[], time: string | null, withAuthors = false): ProgrammeEntry {
   const all = [...toList<ProgrammeAuthor>(a.authors)].sort((x, y) => x.author_order - y.author_order);
   const listed = all.filter((x) => !x.is_substitute);
   const sub = all.find((x) => x.is_substitute);
@@ -36,7 +37,7 @@ function entry(a: ProgrammeAbstract, pubs: PublicationLike[], time: string | nul
   const presenter = sub ? `${sub.name} on behalf of ${sub.on_behalf_of_name ?? own?.name ?? "the authors"}` : own?.name ?? "";
   return {
     time, title: a.title, presenter, affiliation: (sub ?? own)?.affiliation ?? null,
-    doi: doiText(pubs, a.id),
+    doi: doiText(pubs, a.id), authors: withAuthors ? listed : [],
   };
 }
 
@@ -76,7 +77,7 @@ export function buildProgrammeModel(input: {
   const byDecision = (decision: "poster" | "online") => sessions.map((s) => ({
     session: `${s.id} ${s.title}`,
     items: live.filter((a) => decisionOf.get(a.id) === decision && sessionForTopic(a.topic) === s.id)
-      .sort((x, y) => x.title.localeCompare(y.title)).map((a) => entry(a, pubs, null)),
+      .sort((x, y) => x.title.localeCompare(y.title)).map((a) => entry(a, pubs, null, true)),
   })).filter((g) => g.items.length > 0);
   const posters = byDecision("poster");
   const online = byDecision("online");
@@ -108,11 +109,16 @@ const cell = (children: Paragraph[], width: number, fill?: string) =>
   new TableCell({ children, width: { size: width, type: WidthType.DXA }, borders: BORDERS, margins: { top: 60, bottom: 60, left: 100, right: 100 },
     shading: fill ? { fill, type: ShadingType.CLEAR, color: "auto" } : undefined });
 
-const entryParas = (e: ProgrammeEntry, withTime: boolean): Paragraph[] => [
-  para([...(withTime ? [run(`${e.time ?? "time to be set"}  `, { color: GREY, size: 18, bold: true })] : []), run(e.title, { bold: true })], { before: 80, after: 20 }),
-  para([run(e.presenter, { italics: true, color: GREY, size: 18 }), ...(e.affiliation ? [run(` — ${e.affiliation}`, { italics: true, color: GREY, size: 18 })] : []),
-    run(`   DOI: ${e.doi}`, { color: GREY, size: 16 })], { after: 60 }),
-];
+const entryParas = (e: ProgrammeEntry, withTime: boolean): Paragraph[] => {
+  const title = para([...(withTime ? [run(`${e.time ?? "time to be set"}  `, { color: GREY, size: 18, bold: true })] : []), run(e.title, { bold: true })], { before: 80, after: 20 });
+  if (withTime) return [title, para([run(e.presenter, { italics: true, color: GREY, size: 18 }), ...(e.affiliation ? [run(` — ${e.affiliation}`, { italics: true, color: GREY, size: 18 })] : []),
+    run(`   DOI: ${e.doi}`, { color: GREY, size: 16 })], { after: 60 })];
+  const g = groupAffiliations(e.authors);
+  return [title,
+    para(g.authors.flatMap((a, i) => [run(`${i ? ", " : ""}${a.name}`, { size: 18 }), ...(a.refs.length ? [run(` [${a.refs.join(",")}]`, { color: GREY, size: 14 })] : [])]), { after: 20 }),
+    ...(g.affiliations.length ? [para(g.affiliations.flatMap((aff, i) => [run(`[${i + 1}] `, { color: GREY, size: 14 }), run(`${aff}   `, { color: GREY, size: 16 })]), { after: 20 })] : []),
+    para([run(`DOI: ${e.doi}`, { color: GREY, size: 16 })], { after: 60 })];
+};
 
 export function renderProgrammeDocument(m: ProgrammeModel, exportedOn: string): Document {
   const children: (Paragraph | Table)[] = [
@@ -120,7 +126,8 @@ export function renderProgrammeDocument(m: ProgrammeModel, exportedOn: string): 
     para([run("Provisional programme", { bold: true, size: 32 })], { after: 40 }),
     para([run(`${siteConfig.dates} · ${siteConfig.location}`, { color: GREY })], { after: 120 }),
     para([run("Provisional programme: confidential until decisions are sent.", { bold: true, color: ORANGE })], { after: 40 }),
-    para([run(`Exported on ${exportedOn}. ${m.talkCount} talks, ${m.posterCount} physical posters and ${m.onlineCount} online posters. DOIs are reserved numbers and become active only after release; archived files contain abstracts only.`, { color: GREY, size: 18 })], { after: 200 }),
+    para([run(`Exported on ${exportedOn}. ${m.talkCount} talks, ${m.posterCount} physical posters and ${m.onlineCount} online posters. DOIs are reserved numbers and become active only after release; archived files contain abstracts only.`, { color: GREY, size: 18 })], { after: 60 }),
+    para([run("Publication timeline: consented abstract text and author PDFs appear after 15 January 2027; public DOI links become available after 2 April 2027.", { color: GREY, size: 18 })], { after: 200 }),
   ];
   for (const d of m.days) {
     children.push(heading(`${d.label} — ${d.date}`, HeadingLevel.HEADING_1));

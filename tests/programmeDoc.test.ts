@@ -57,6 +57,16 @@ describe("provisional programme", () => {
     expect(JSON.stringify(m)).not.toContain("Co Author");
   });
 
+  test("posters carry the complete ordered authors and affiliations, excluding presenter-only substitutes", () => {
+    const poster = { ...abs("ps13", 3.8), title: "Poster with authors", authors: [author("First Poster", 0), author("Second Poster", 1), { name: "Stand In", affiliation: "Other Hospital", is_presenting: true, author_order: 99, is_substitute: true, on_behalf_of_name: "First Poster" }] };
+    const model = buildProgrammeModel({ abstracts: [poster], decisions: [dec("ps13", "poster")] });
+    const item = model.posters[0].items[0];
+    expect(item.authors.map((a) => a.name)).toEqual(["First Poster", "Second Poster"]);
+    expect(item.authors.map((a) => a.affiliation)).toEqual(["First Poster Institute", "Second Poster Institute"]);
+    expect(item.presenter).toBe("Stand In on behalf of First Poster");
+    expect(item.authors.some((a) => a.is_substitute)).toBe(false);
+  });
+
   test("DOI text: reserved, test, or to be assigned", () => {
     expect(session("S6").talks[5].doi).toBe("10.5281/zenodo.123");
     expect(session("S6").talks[4].doi).toBe("to be assigned");

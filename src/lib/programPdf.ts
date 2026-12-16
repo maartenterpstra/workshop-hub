@@ -3,7 +3,9 @@ import logoUrl from "@/assets/aiinrt2027-logo-horizontal.svg";
 import { programDays, programNotice } from "@/data/program";
 import { siteConfig } from "@/data/siteConfig";
 import { fetchPublicSchedule } from "@/hooks/usePublicSchedule";
-import { shiftedProgramme, countTalks } from "@/lib/proposeSchedule";
+import { shiftedProgramme, countTalks, sessions } from "@/lib/proposeSchedule";
+import { groupAffiliations } from "@/lib/authorAffiliations";
+import type { PublicSlot } from "@/hooks/usePublicSchedule";
 
 type RGB = [number, number, number];
 
@@ -49,7 +51,7 @@ export async function downloadProgramPdf() {
 
   const slots = await fetchPublicSchedule();
   const published = slots.length > 0;
-  const notice = published ? "Final programme, including the accepted talks." : programNotice;
+  const notice = `${published ? "Final programme, including accepted talks and posters." : programNotice} Consented abstract text and author PDFs appear after 15 January 2027; DOI links become available after 2 April 2027.`;
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const W = 210, H = 297, M = 15;
   let y = M;
@@ -82,8 +84,16 @@ export async function downloadProgramPdf() {
     doc.setFont("helvetica", "bold").setFontSize(13).setTextColor(...primary);
     doc.text(`${day.label} — ${day.date}`, M, y + 5);
     y += 8;
+    const ensureSpace = (height: number) => {
+      if (y + height <= H - 18) return;
+      doc.addPage(); y = M;
+      doc.setFont("helvetica", "bold").setFontSize(13).setTextColor(...primary);
+      doc.text(`${day.label} — ${day.date} (continued)`, M, y + 5);
+      y += 10;
+    };
     day.rows.forEach((r, i) => {
       if (r.kind !== "session") {
+        ensureSpace(14);
         if (r.kind === "item" && r.location) {
           if (i % 2 === 0) { doc.setFillColor(...mutedBg); doc.rect(M, y, W - 2 * M, 12.5, "F"); }
           doc.setFont("courier", "normal").setFontSize(8.5).setTextColor(...muted);
@@ -137,9 +147,10 @@ export async function downloadProgramPdf() {
       const affLines = affFirst.length > 1 ? [affFirst[0], ...doc.splitTextToSize(affFirst.slice(1).join(" "), tw)] : affFirst;
       const bh = 4.3 + titleLines.length * 4 + affLines.length * 3.6 + 0.6;
       const talks = slots.filter((x) => x.session_id === r.id && x.kind === "oral");
-      const talkLines = talks.map((x) => doc.setFont("helvetica", "normal").setFontSize(8).splitTextToSize(`${x.title}${x.presenter ? " — " + x.presenter + (x.on_behalf_of ? " on behalf of " + x.on_behalf_of : "") : ""}`, contentW - 26));
+      const talkLines = talks.map((x) => doc.setFont("helvetica", "normal").setFontSize(8).splitTextToSize(`${x.title}${x.presenter ? " — " + x.presenter + (x.on_behalf_of ? " on behalf of " + x.on_behalf_of : "") + (x.presenter_affiliation ? " · " + x.presenter_affiliation : "") : ""}`, contentW - 26));
       const talksH = talks.length ? talkLines.reduce((n, l) => n + l.length * 3.4 + 0.8, 1) : 0;
       const boxH = 7.5 + chairsH + bh + 5 + talksH;
+      ensureSpace(boxH + 1.5);
       doc.setDrawColor(...border).setLineWidth(0.3).setFillColor(255, 255, 255);
       doc.roundedRect(M, y, W - 2 * M, boxH, 2, 2, "FD");
       doc.setFont("courier", "bold").setFontSize(8.5).setTextColor(...muted);
@@ -179,6 +190,53 @@ export async function downloadProgramPdf() {
     });
     y += 6;
   }
+
+  const posterSections = (kind: "poster" | "online", heading: string, description: string) => {
+    const items = slots.filter((x) => x.kind === kind);
+    if (!items.length) return;
+    doc.addPage(); y = M;
+    doc.setFont("helvetica", "bold").setFontSize(16).setTextColor(...primary);
+    doc.text(heading, M, y + 5); y += 10;
+    const descriptionLines = doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(...muted).splitTextToSize(description, W - 2 * M);
+    doc.text(descriptionLines, M, y); y += descriptionLines.length * 4 + 5;
+
+    const continued = () => {
+      doc.addPage(); y = M;
+      doc.setFont("helvetica", "bold").setFontSize(12).setTextColor(...primary);
+      doc.text(`${heading} (continued)`, M, y + 4); y += 11;
+    };
+    for (const session of sessions) {
+      const group = items.filter((x) => x.session_id === session.id).sort((a, b) => a.title.localeCompare(b.title));
+      if (!group.length) continue;
+      if (y + 14 > H - 18) continued();
+      doc.setFont("helvetica", "bold").setFontSize(11).setTextColor(...primary);
+      doc.text(`${session.id}  ${session.title} (${group.length})`, M, y + 4); y += 10;
+      for (const x of group) {
+        const g = groupAffiliations(x.authors ?? []);
+        const names = g.authors.map((a) => `${a.name}${a.refs.length ? ` [${a.refs.join(",")}]` : ""}`).join(", ");
+        const affiliations = g.affiliations.map((aff, i) => `[${i + 1}] ${aff}`).join("   ");
+        const titleLines = doc.setFont("helvetica", "bold").setFontSize(9).splitTextToSize(x.title, W - 2 * M);
+        const authorLines = doc.setFont("helvetica", "normal").setFontSize(8).splitTextToSize(names, W - 2 * M);
+        const affiliationLines = doc.setFont("helvetica", "normal").setFontSize(7.5).splitTextToSize(affiliations, W - 2 * M);
+        const h = titleLines.length * 4 + authorLines.length * 3.5 + affiliationLines.length * 3.3 + 5;
+        if (y + h > H - 18) continued();
+        doc.setFont("helvetica", "bold").setFontSize(9).setTextColor(...fg);
+        doc.text(titleLines, M, y); y += titleLines.length * 4;
+        doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(...fg);
+        doc.text(authorLines, M, y); y += authorLines.length * 3.5;
+        doc.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(...muted);
+        doc.text(affiliationLines, M, y); y += affiliationLines.length * 3.3;
+        if (x.doi) {
+          doc.setFontSize(7.5).setTextColor(...muted).text(`DOI: ${x.doi}`, M, y); y += 3.3;
+        }
+        y += 2;
+        doc.setDrawColor(...border).setLineWidth(0.2).line(M, y - 1, W - M, y - 1);
+      }
+      y += 4;
+    }
+  };
+  posterSections("poster", "Physical posters", "Accepted for physical poster presentation and grouped by session. Complete author lists and affiliations are shown. Poster files are collected separately; DOI records archive abstracts only.");
+  posterSections("online", "Online posters", "Grouped by session with complete author lists and affiliations. No physical poster space is required; PCs are available during breaks for discussion.");
 
   const pages = doc.getNumberOfPages();
   for (let p = 1; p <= pages; p++) {

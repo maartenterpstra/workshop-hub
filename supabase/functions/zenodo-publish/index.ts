@@ -46,7 +46,7 @@ Deno.serve(async req=>{
     const parsed=Schema.safeParse(await req.json().catch(()=>null)); if(!parsed.success)return json({error:'Invalid publication request.'},400);const b=parsed.data;
     const base=b.environment==='sandbox'?'https://sandbox.zenodo.org':'https://zenodo.org';
     const token=Deno.env.get(b.environment==='sandbox'?'ZENODO_SANDBOX_TOKEN':'ZENODO_TOKEN');
-    const {data:cfg,error:cfgErr}=await admin.from('app_config').select('review_closes_at').eq('id',true).single();check(cfgErr);
+    const {data:cfg,error:cfgErr}=await admin.from('app_config').select('dois_public_at').eq('id',true).single();check(cfgErr);
     const {data:existing,error:listErr}=await admin.from('abstract_publications').select('*').eq('environment',b.environment);check(listErr);
     if(b.action==='dry_run'){
       const {data:decisions,error:dErr}=await admin.from('abstract_decisions').select('abstract_id,decision,confirmed_at,abstract:abstracts(id,title,abstract_number,status)').in('decision',['oral','poster','online']).not('confirmed_at','is',null);check(dErr);
@@ -54,7 +54,7 @@ Deno.serve(async req=>{
       for(const d of decisions??[]){const a=d.abstract;if(!a||a.status==='withdrawn'||a.id==='00000000-0000-4000-a000-000000000001')continue;
         const {data:own,error:oErr}=await admin.rpc('is_own_abstract_any',{_abstract_id:a.id,_uids:[uid]});check(oErr);if(own)continue;
         eligible.push({id:a.id,title:a.title,number:a.abstract_number,kind:d.decision,publication:existing?.find((p:any)=>p.abstract_id===a.id)??null});}
-      return json({environment:b.environment,configured:!!token,reviewClosesAt:cfg.review_closes_at,reviewClosed:canRelease(cfg.review_closes_at,Date.now(),true,true),eligible,publications:existing});
+      return json({environment:b.environment,configured:!!token,doisPublicAt:cfg.dois_public_at,releaseOpen:canRelease(cfg.dois_public_at,Date.now(),true,true),eligible,publications:existing});
     }
     let item=b.publicationId?(existing??[]).find((p:any)=>p.id===b.publicationId):null;
     let accepted=true;
@@ -83,7 +83,7 @@ Deno.serve(async req=>{
       const {data:row,error}=await admin.from('abstract_publications').update({rights_confirmed:b.rightsConfirmed===true,permission_confirmed_by:b.rightsConfirmed?uid:null,permission_confirmed_at:b.rightsConfirmed?new Date().toISOString():null}).eq('id',item.id).select('*').single();check(error);return json({publication:row});
     }
     if(!token)return json({error:`Add the ${b.environment} Zenodo token before preparing DOIs.`},503);
-    if(b.action==='publish'&&(!canRelease(cfg.review_closes_at,Date.now(),item.rights_confirmed,accepted)||!b.confirmPermanent))return json({error:'Publication requires the review deadline to have passed, explicit permission, an accepted decision and your release confirmation.'},400);
+    if(b.action==='publish'&&(!canRelease(cfg.dois_public_at,Date.now(),item.rights_confirmed,accepted)||!b.confirmPermanent))return json({error:'Publication is available after 2 April 2027 and requires explicit permission, an accepted decision and your release confirmation.'},400);
     if(b.action==='publish'&&item.status!=='ready')return json({error:'Prepare the DOI and PDF before publishing.'},400);
     if(b.action==='prepare'&&item.status==='ready')return json({publication:item});
     const {data:claim,error:clErr}=await admin.from('abstract_publications').update({status:'preparing',error:null}).eq('id',item.id).in('status',['draft','ready','error']).select('id').maybeSingle();check(clErr);if(!claim)return json({error:'This publication is being prepared. Please wait.'},409);lockedId=item.id;

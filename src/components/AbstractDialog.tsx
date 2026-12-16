@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AuthorLine } from "@/components/AuthorLine";
 import { CiteBox } from "@/components/CiteBox";
-import type { Publication } from "@/hooks/usePublishedAbstracts";
+import { publicationPdfUrl, type Publication } from "@/hooks/usePublishedAbstracts";
 import type { AuthorInput } from "@/lib/authorAffiliations";
 
 export const KIND_TAG: Record<string, string> = { oral: "Oral", poster: "Physical poster", online: "Online poster", invited: "Invited", book: "Abstract book" };
@@ -25,6 +25,7 @@ export function AbstractDialog({ item, open, onOpenChange, showLink = false }: {
   if (!item) return null;
   const p = item.publication;
   const doi = p?.doi ?? item.doi;
+  const pdfUrl = p ? publicationPdfUrl(p) : null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[88vh] overflow-y-auto">
@@ -44,13 +45,13 @@ export function AbstractDialog({ item, open, onOpenChange, showLink = false }: {
           <section>
             <h3 className="mb-2 text-sm font-semibold">Abstract</h3>
             {p ? <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{p.abstract_text}</p>
-              : <p className="text-sm italic text-muted-foreground">Abstract available after publication.</p>}
+              : <p className="text-sm italic text-muted-foreground">With author permission, abstract text and the author PDF appear after 15 January 2027.</p>}
           </section>
           {(p || doi) && (
             <div className="flex flex-wrap gap-2">
-              {p && <Button asChild size="sm"><a href={p.pdf_url} target="_blank" rel="noopener noreferrer"><Download size={14} />PDF with figures</a></Button>}
+              {pdfUrl && <Button asChild size="sm"><a href={pdfUrl} target="_blank" rel="noopener noreferrer"><Download size={14} />Author PDF with figures</a></Button>}
               {doi && <Button asChild size="sm" variant="outline"><a href={"https://doi.org/" + doi} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} />{doi}</a></Button>}
-              {p && <Button asChild size="sm" variant="outline"><a href={p.record_url} target="_blank" rel="noopener noreferrer">Zenodo record</a></Button>}
+              {p?.record_url && <Button asChild size="sm" variant="outline"><a href={p.record_url} target="_blank" rel="noopener noreferrer">Zenodo record</a></Button>}
               {showLink && item.slug && <Button asChild size="sm" variant="ghost"><Link to={"/abstracts/" + item.slug}><Link2 size={14} />Permanent page</Link></Button>}
             </div>
           )}

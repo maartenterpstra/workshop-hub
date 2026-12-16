@@ -1,8 +1,11 @@
 export const PUBLICATION_ORIGIN = 'https://workshop-spark-25.lovable.app';
 export type Creator = { name: string; affiliation?: string; orcid?: string };
 export function landingUrl(slug: string) { return `${PUBLICATION_ORIGIN}/abstracts/${encodeURIComponent(slug)}`; }
-export function canRelease(closes: string | null, now: number, rights: boolean, accepted: boolean) {
-  return !!closes && now >= new Date(closes).getTime() && rights && accepted;
+export function canRelease(opens: string | null, now: number, rights: boolean, accepted: boolean) {
+  return !!opens && now >= new Date(opens).getTime() && rights && accepted;
+}
+export function canAccessAbstract(opens: string | null, now: number, rights: boolean, accepted: boolean, hasFile: boolean) {
+  return canRelease(opens, now, rights, accepted) && hasFile;
 }
 export function escapeHtml(value: string) {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
