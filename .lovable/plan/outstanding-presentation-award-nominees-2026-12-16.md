@@ -16,14 +16,16 @@ The review score determines eligibility only. The audience votes during the two 
 
 Current verification baseline:
 
-| Session | Nominee | Average |
-| --- | --- | ---: |
-| S1 Segmentation & Registration | #86 | 4.20 |
-| S2 Reconstruction & Synthesis | #75 | 4.12 |
-| S3 Foundation Models, Text, Explainability & Uncertainty | #51 | 4.32 |
-| S4 Dose & Adaptive Workflows | #72 | 4.68 |
-| S5 Clinical Predictions & Outcomes | #55 | 4.20 |
-| S6 Implementation, QA & Ethics | #4 | 4.28 |
+
+| Session                                                  | Nominee | Average |
+| -------------------------------------------------------- | ------- | ------- |
+| S1 Segmentation & Registration                           | #86     | 4.20    |
+| S2 Reconstruction & Synthesis                            | #75     | 4.12    |
+| S3 Foundation Models, Text, Explainability & Uncertainty | #51     | 4.32    |
+| S4 Dose & Adaptive Workflows                             | #72     | 4.68    |
+| S5 Clinical Predictions & Outcomes                       | #55     | 4.20    |
+| S6 Implementation, QA & Ethics                           | #4      | 4.28    |
+
 
 ## SOC page
 
@@ -55,13 +57,13 @@ For a tied top score, say “joint highest-scoring accepted talk” and explain 
 4. In `send-author-email`, load each talk’s current topic/session and retain an unrounded equal-weight average alongside the existing display-score calculation. Determine nominees across all confirmed talks before merging messages by recipient.
 5. Extend the shared `decisionEmail` helper with optional nomination information. Ordinary calls remain unchanged; only nominated oral sections receive the extra paragraph.
 6. Add focused tests under `tests/` for:
-   - one leader per session and isolation between sessions;
-   - exact-score ordering rather than rounded-score ordering;
-   - joint nominees on an exact tie;
-   - exclusion of posters, rejections, withdrawn and unscored abstracts;
-   - tag changes after a decision or session change;
-   - nomination wording in a nominated talk only, including merged-email behaviour;
-   - no duplication of existing feedback or acceptance instructions.
+  - one leader per session and isolation between sessions;
+  - exact-score ordering rather than rounded-score ordering;
+  - joint nominees on an exact tie;
+  - exclusion of posters, rejections, withdrawn and unscored abstracts;
+  - tag changes after a decision or session change;
+  - nomination wording in a nominated talk only, including merged-email behaviour;
+  - no duplication of existing feedback or acceptance instructions.
 7. Record the derived-nomination and audience-vote rule in project documentation and memory without changing the existing best-paper fee-waiver rule.
 
 ## Verification

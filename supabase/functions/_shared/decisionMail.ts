@@ -64,7 +64,7 @@ const SESSIONS: Record<string, string> = {
 };
 
 /** Complete text for one abstract section; mergeSections adds the salutation and signature. */
-export function decisionEmail(kind: string, title: string, slot: any, note: string | null, feedback: any[] = [], scores?: ReturnType<typeof averageScores>) {
+export function decisionEmail(kind: string, title: string, slot: any, note: string | null, feedback: any[] = [], scores?: ReturnType<typeof averageScores>, nomination?: { session: string; tied: boolean }) {
   const t = `"${title}"`;
   let subject = "", body = "";
   if (kind === "oral") {
@@ -82,6 +82,9 @@ export function decisionEmail(kind: string, title: string, slot: any, note: stri
   }
   if (["oral", "poster", "online"].includes(kind)) {
     body += `\n\nAttendance: ${acceptanceInstructions(kind)}\n\nPlease log in at ${DECISION_RESPONSE_URL} by ${DECISION_RESPONSE_DEADLINE} to confirm attendance and publication permission. We need both answers to finalise the programme and archive your abstract with a DOI.\n\n${ABSTRACT_CONSENT_REQUEST}\n\nphiRO virtual special issue: authors of accepted work are invited to submit to “Development and Clinical Implementation of Artificial Intelligence in Radiotherapy”: ${PHIRO_VSI_URL}\n\nRegistration: https://aiinrt.org/registration`;
+  }
+  if (kind === "oral" && nomination) {
+    body += `\n\nOutstanding Presentation Award: This abstract is the ${nomination.tied ? "joint highest-scoring" : "highest-scoring"} accepted talk in ${nomination.session} and is therefore eligible for the Outstanding Presentation Award.${nomination.tied ? " All talks tied for the highest score in this session are eligible." : ""} The audience will vote during the two workshop days (1–2 April 2027). This nomination concerns eligibility for the audience vote, not the final award result.`;
   }
   if (note?.trim()) body += `\n\nNote from the committee:\n${note.trim()}`;
   if (scores && scores.per.length) {

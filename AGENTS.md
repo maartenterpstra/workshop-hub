@@ -27,3 +27,5 @@
 - Talk lines everywhere show the presenter only; full author lists appear through AuthorLine (src/lib/authorAffiliations.ts: superscript numbers, each affiliation once) and abstracts open in AbstractDialog, which shows abstract text only from get_published_abstracts — unreleased abstracts never show their text publicly.
 - proposeSchedule() orders each session from the lowest accepted score to the highest (byAscendingScore), and the Word programme uses the same order for talks without a saved slot; saved slot positions always win — the SOC can still reorder by hand.
 - Public session chairs and affiliations live on each session row in src/data/program.ts and flow through shiftedProgramme into the Program page, PDF and Word model — one source keeps formats aligned and SOC membership separate.
+
+- Outstanding Presentation Award nominees are derived from current session and oral decision using unrounded five-category, equal-reviewer scores (awardNominees in browser and function shared code); exact ties all qualify, email ranking includes every confirmed talk even on resends — keeps SOC tags and audience-vote eligibility consistent without storing stale flags.

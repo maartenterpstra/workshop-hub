@@ -1,3 +1,8 @@
+# Outstanding Presentation Award
+- [x] Derive per-session accepted-talk nominees and show SOC tags.
+- [x] Add nominee wording to decision emails and dry runs without changing recipients.
+- [x] All 144 tests and application checks pass; six live SOC tags verified at desktop/phone sizes, admin dry run changed no decisions or email logs, and nominee preview checked with fixtures. Real nominee preview waits for confirmed decisions; none were confirmed or emailed during testing.
+
 # Talks, physical posters, online posters and author responses
 - [x] Add both editable poster thresholds and reclassify the approved unconfirmed drafts: 31 talks, 10 physical posters, 36 online posters, 16 rejections.
 - [x] Add the official-email-gated attendance and abstract-only CC BY 4.0 response, 15 January deadline, non-attendance conversion and admin corrections.

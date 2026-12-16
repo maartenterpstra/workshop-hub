@@ -1,3 +1,4 @@
+import { awardNominees } from "@/lib/awardNominees";
 import { suggestionFor } from "@/lib/onlineSuggestion";
 import { DECISION_LABEL, isAcceptedDecision, type AcceptedDecision, type Decision } from "@/lib/decisionFormats";
 import { DecisionResponsePanel, type DecisionResponse } from "@/components/DecisionResponsePanel";
@@ -5,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { reassignSession, type SessionAssignment } from "@/lib/sessionReassignment";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FunctionsHttpError } from "@supabase/supabase-js";
-import { ArrowDown, ArrowUp, CalendarCheck, Lock, LockOpen, Mail, Send, Sparkles, Loader2 } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarCheck, Lock, LockOpen, Mail, Send, Sparkles, Loader2, Award } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -98,6 +99,11 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
     setResponses(new Map((r ?? []).map((x: any) => [x.abstract_id, x as DecisionResponse])));
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  const nominees = useMemo(() => awardNominees(active.map((a) => ({
+    id: a.id, session: sessionOf(a), score: a.avgScore,
+    decision: decisions.get(a.id)?.decision, status: a.status,
+  }))), [active, decisions, topicOf, topics]);
 
   const allDecided = active.length > 0 && active.every((a) => decisions.has(a.id));
   const responseSummary = useMemo(() => {
@@ -233,6 +239,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
           </TabsList>
 
           <TabsContent value="decisions" className="space-y-4">
+            <p className="text-sm text-muted-foreground">Outstanding Presentation Award: highest-scoring accepted talk per session; audience votes during the workshop. Exact ties are joint nominees. Tags are prospective until decisions are confirmed.</p>
             {responseSummary.accepted > 0 && (
               <div className="flex flex-wrap gap-2 rounded-md border border-border bg-muted/30 p-3 text-sm" role="status">
                 <Badge variant="secondary">{responseSummary.answered} responses received</Badge>
@@ -282,6 +289,9 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                         <td className="py-2 pr-2">
                           <div className="font-medium"><span className="mr-1 text-muted-foreground">#{i + 1}</span>{a.title}
                             {i < PAPERS_PER_SESSION && <Badge variant="secondary" className="ml-2 text-[10px]">Top {PAPERS_PER_SESSION}</Badge>}</div>
+                          {nominees.has(a.id) && <Badge variant="outline" className="mt-1 gap-1 border-secondary text-secondary" data-testid="award-nominee">
+                            <Award className="h-3 w-3 shrink-0" aria-hidden="true" />Outstanding presentation nominee{nominees.get(a.id)!.tied ? " (joint)" : ""}
+                          </Badge>}
                           <div className="text-xs text-muted-foreground">{a.firstAuthor} · {a.reviewCount} reviews</div>
                           {own && <Badge variant="outline" className="mt-1 border-secondary text-secondary">Your abstract: decided by the other admin</Badge>}
                         </td>
@@ -432,6 +442,17 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-3">
+            {preview?.nominees?.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="font-semibold">Outstanding Presentation Award notifications ({preview.nominees.length})</h3>
+                {preview.nominees.map((nominee: any) => (
+                  <details key={nominee.abstractId} className="rounded-md border border-secondary/40 p-3 text-sm">
+                    <summary className="cursor-pointer font-medium">{nominee.title} · {nominee.session}{nominee.tied ? " (joint nominee)" : ""}</summary>
+                    <pre className="mt-2 whitespace-pre-wrap font-sans text-muted-foreground">{nominee.body}</pre>
+                  </details>
+                ))}
+              </div>
+            )}
             {Object.entries(preview?.samples ?? {}).map(([k, m]: any) => (
               <div key={k} className="rounded-md border border-border p-3 text-sm">
                 <div className="font-semibold">{m.subject}</div>

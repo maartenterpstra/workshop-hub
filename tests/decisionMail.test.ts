@@ -95,3 +95,35 @@ describe("one merged email per first author", () => {
     expect(mail.body).toContain("Dear Ada Lovelace,");
   });
 });
+
+describe("Outstanding Presentation Award notification", () => {
+  const nomination = { session: "S1 Segmentation & Registration", tied: false };
+  test("only a nominated talk gets the audience-vote eligibility text", () => {
+    const body = decisionEmail("oral", "Nominee", null, null, [], undefined, nomination).body;
+    expect(body).toContain("highest-scoring accepted talk in S1 Segmentation & Registration");
+    expect(body).toContain("The audience will vote during the two workshop days (1–2 April 2027)");
+    expect(body).toContain("not the final award result");
+    expect(body).toContain(PHIRO_VSI_URL);
+    expect(body).toContain("15 January 2027");
+    expect(decisionEmail("oral", "Other talk", null, null).body).not.toContain("Outstanding Presentation Award");
+  });
+  test.each(["poster", "online", "reject"])("%s never gets nomination wording, even if passed mistakenly", (kind) => {
+    expect(decisionEmail(kind, "Other format", null, null, [], undefined, nomination).body).not.toContain("Outstanding Presentation Award");
+  });
+  test("exact ties explain joint eligibility", () => {
+    const body = decisionEmail("oral", "Joint", null, null, [], undefined, { ...nomination, tied: true }).body;
+    expect(body).toContain("joint highest-scoring accepted talk");
+    expect(body).toContain("All talks tied for the highest score in this session are eligible");
+  });
+  test("a merged email puts nomination only in its relevant abstract section", () => {
+    const nominated = decisionEmail("oral", "Nominated title", null, null, [{ feedback_value: "Useful", comments_for_authors: "Useful" }], undefined, nomination);
+    const other = decisionEmail("poster", "Poster title", null, null);
+    const merged = mergeSections([{ abstractId: "n", kind: "oral", ...nominated }, { abstractId: "p", kind: "poster", ...other }]);
+    const parts = merged.body.split("=== Abstract 2 of 2 ===");
+    expect(parts[0]).toContain("Outstanding Presentation Award");
+    expect(parts[1]).not.toContain("Outstanding Presentation Award");
+    expect(nominated.body.match(/Where is the value\? Useful/g)?.length).toBe(1);
+    expect(nominated.body.match(/Attendance:/g)?.length).toBe(1);
+    expect(nominated.subject).toBe(decisionEmail("oral", "Nominated title", null, null).subject);
+  });
+});

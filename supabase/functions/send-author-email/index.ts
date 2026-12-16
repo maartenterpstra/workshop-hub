@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { landingUrl, canRelease } from "../_shared/publication.ts";
+import { awardNominees, nominationScore } from "../_shared/awardNominees.ts";
 import { averageScores, decisionEmail, firstAuthorEmail, firstAuthorName, groupByRecipient, mergeSections } from "../_shared/decisionMail.ts";
 import { groupRecipients, remainingBudget, sentLast24h } from "../_shared/emailBudget.ts";
 
@@ -129,13 +130,37 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
   const only = typeof b.abstractId === "string" && /^[0-9a-f-]{36}$/i.test(b.abstractId) ? b.abstractId : null;
   if (resend && !only) return json({ error: "Resending requires one abstract." }, 400);
 
-  let q = admin.from("abstract_decisions")
-    .select("abstract_id, decision, note, emailed_at, decided_by, confirmed_by, abstract:abstracts(id, title, status, submitted_by, authors:abstract_authors(name, email, author_order))")
-    .not("confirmed_at", "is", null);
-  if (only) q = q.eq("abstract_id", only);
-  if (!resend) q = q.is("emailed_at", null);
-  const { data: decs, error } = await q;
-  if (error) throw error;
+  // Rank against every confirmed talk, including already-emailed ones and single-abstract resends.
+  const allDecisions: any[] = [];
+  for (let offset = 0; ; ) {
+    const { data, error } = await admin.from("abstract_decisions")
+      .select("abstract_id, decision, note, emailed_at, decided_by, confirmed_by, abstract:abstracts(id, title, status, submitted_by, topic_id, topic:topics!abstracts_topic_id_fkey(name), authors:abstract_authors(name, email, author_order))")
+      .not("confirmed_at", "is", null).order("abstract_id").range(offset, offset + 499);
+    if (error) throw error;
+    if (!data?.length) break;
+    allDecisions.push(...data);
+    offset += data.length;
+  }
+  const reviewMap = new Map<string, any[]>();
+  for (const d of allDecisions) {
+    if (!d.abstract || d.abstract.status === "withdrawn") continue;
+    const reviews: any[] = [];
+    for (let offset = 0; ; ) {
+      const { data, error } = await admin.from("review_assignments")
+        .select("id, reviews(score_novelty, score_technical, score_methods, score_reproducibility, score_relevance, score_fit_session, feedback_value, feedback_improve, feedback_tips, comments_for_authors, submitted_at)")
+        .eq("abstract_id", d.abstract_id).neq("status", "declined_coi").order("id").range(offset, offset + 499);
+      if (error) throw error;
+      if (!data?.length) break;
+      reviews.push(...data.flatMap((x: any) => x.reviews == null ? [] : Array.isArray(x.reviews) ? x.reviews : [x.reviews]));
+      offset += data.length;
+    }
+    reviewMap.set(d.abstract_id, reviews);
+  }
+  const nominees = awardNominees(allDecisions.filter((d) => d.abstract && d.abstract_id !== "00000000-0000-4000-a000-000000000001").map((d) => ({
+    id: d.abstract_id, session: d.abstract.topic_id, score: nominationScore(reviewMap.get(d.abstract_id) ?? []),
+    decision: d.decision, status: d.abstract.status,
+  })));
+  const decs = allDecisions.filter((d) => (!only || d.abstract_id === only) && (resend || !d.emailed_at));
   const { data: slots } = await admin.from("schedule_slots").select("*");
   const slotMap = new Map((slots ?? []).map((s: any) => [s.abstract_id, s]));
 
@@ -153,14 +178,11 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
     // Only the first author gets the decision email, to stay within the daily email budget.
     const first = firstAuthorEmail(a.authors ?? [], sub?.user?.email);
     const groups = first ? [[first]] : [];
-    const { data: asg } = await admin.from("review_assignments")
-      .select("status, reviews(score_novelty, score_technical, score_methods, score_reproducibility, score_relevance, score_fit_session, feedback_value, feedback_improve, feedback_tips, comments_for_authors, submitted_at)")
-      .eq("abstract_id", a.id).neq("status", "declined_coi");
-    const revs = (asg ?? []).flatMap((x: any) => x.reviews == null ? [] : Array.isArray(x.reviews) ? x.reviews : [x.reviews]);
+    const revs = reviewMap.get(a.id) ?? [];
     const scores = averageScores(revs);
     const feedback = revs.filter((r: any) => r.feedback_value?.trim() || r.feedback_improve?.trim() || r.feedback_tips?.trim() || r.comments_for_authors?.trim())
       .sort((x: any, y: any) => String(x.submitted_at).localeCompare(String(y.submitted_at)));
-    const mail = decisionEmail(kind, String(a.title).replace(/[\r\n]+/g, " "), slot, d.note, feedback, scores);
+    const mail = decisionEmail(kind, String(a.title).replace(/[\r\n]+/g, " "), slot, d.note, feedback, scores, nominees.has(a.id) ? { ...nominees.get(a.id)!, session: a.topic?.name ?? "your session" } : undefined);
     const firstName = firstAuthorName(a.authors ?? []);
     if (["oral", "poster", "online"].includes(kind)) {
       const { data: publication } = await admin.from("abstract_publications").select("doi,slug,status").eq("abstract_id", a.id).eq("environment", "production").maybeSingle();
@@ -181,7 +203,7 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
       const key = g.items.length > 1 ? "merged" : g.items[0].kind;
       samples[key] ??= g.mail;
     }
-    return json({ canSend, skippedOwn, abstracts: items.length, recipients: mails.length, emails: mails.length, merged: mails.filter((g) => g.items.length > 1).length, remaining: remainingBudget(await sentLast24h(admin), "bulk"), byKind, samples });
+    return json({ canSend, skippedOwn, abstracts: items.length, recipients: mails.length, emails: mails.length, merged: mails.filter((g) => g.items.length > 1).length, remaining: remainingBudget(await sentLast24h(admin), "bulk"), byKind, samples, nominees: items.filter((it) => nominees.has(it.a.id)).map((it) => ({ abstractId: it.a.id, title: it.a.title, session: it.a.topic?.name, tied: nominees.get(it.a.id)!.tied, subject: it.mail.subject, body: it.mail.body })) });
   }
 
   let sent = 0, failed = 0, skipped = 0;
