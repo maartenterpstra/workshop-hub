@@ -379,6 +379,13 @@
       "when": 1797446876650,
       "tag": "0053_keep_talks_visible_before_doi_release",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797456958172,
+      "tag": "0054_former_reviewers_lose_drafts_and_notes",
+      "breakpoints": true
     }
   ]
 }
