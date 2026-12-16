@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Calendar, MapPin, Archive, AlertCircle, Clock, Download, Loader2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Link, useNavigate } from "react-router-dom";
 import { siteConfig } from "@/data/siteConfig";
@@ -185,6 +186,7 @@ const Program = () => {
   const [busy, setBusy] = useState(false);
   const slots = usePublicSchedule();
   const published = slots.length > 0;
+  const physicalPosters = useMemo(() => publications.filter((p) => p.kind === "poster").sort((a, b) => (a.session_name ?? "").localeCompare(b.session_name ?? "") || a.title.localeCompare(b.title)), [publications]);
 
   const handlePdf = async () => {
     setBusy(true);
@@ -240,6 +242,9 @@ const Program = () => {
           </CardHeader>
           <CardContent className="text-muted-foreground">
             <p>
+              Accepted work may be a talk, a physical poster or an online poster. Online posters need no physical space; PCs are available during breaks for discussion.
+            </p>
+            <p className="mt-3">
               Six 90-minute sessions in clinical-workflow order. Each session opens with a{" "}
               <strong className="text-foreground">30-minute invited state-of-the-art talk</strong>{" "}
               (low self-reference), followed by{" "}
@@ -273,6 +278,17 @@ const Program = () => {
           </CardContent>
         </Card>
 
+
+        {physicalPosters.length > 0 && (
+          <Card className="shadow-card border-0 mb-8">
+            <CardHeader><CardTitle>Physical posters</CardTitle><CardDescription>Presented at the venue. Each DOI archives the abstract only; poster files are collected separately.</CardDescription></CardHeader>
+            <CardContent><ul className="space-y-4">{physicalPosters.map((p) => (
+              <li key={p.slug}><div className="flex flex-wrap items-center gap-2"><Badge variant="secondary">Physical poster</Badge><span className="text-xs text-muted-foreground">{p.session_name}</span></div><Link to={`/abstracts/${p.slug}`} className="mt-1 block font-semibold text-primary hover:underline">{p.title}</Link><AuthorLine authors={p.creators} className="mt-1" /><p className="mt-1 font-mono text-xs text-muted-foreground">DOI {p.doi}</p></li>
+            ))}</ul></CardContent>
+          </Card>
+        )}
+
+        <Card className="bg-muted/30 border-0 mb-8"><CardContent className="pt-6 text-sm text-muted-foreground"><strong className="text-foreground">Online posters:</strong> no physical poster space is required. PCs are available during breaks for attending authors who wish to discuss their work. Browse them under <Link to="/abstracts" className="text-primary underline">Published abstracts</Link>.</CardContent></Card>
 
         <div className="mb-8">
           <Button onClick={() => navigate("/submission")}>See Call for Abstracts</Button>

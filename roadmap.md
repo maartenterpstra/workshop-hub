@@ -1,3 +1,8 @@
+# Talks, physical posters, online posters and author responses
+- [x] Add both editable poster thresholds and reclassify the approved unconfirmed drafts: 31 talks, 10 physical posters, 36 online posters, 16 rejections.
+- [x] Add the official-email-gated attendance and abstract-only CC BY 4.0 response, 15 January deadline, non-attendance conversion and admin corrections.
+- [x] Consistent SOC, email, publication, programme and export labels; 127 unit tests, real downloads, desktop/mobile browser checks and admin dry runs pass. No emails sent and no permanent DOIs released.
+
 # Publication workflow
 - [x] Oral / online / rejected decisions and safe public publication records.
 - [x] Zenodo preparation, DOI reservation and guarded publication; private sandbox DOI prepared and read back through SOC UI.

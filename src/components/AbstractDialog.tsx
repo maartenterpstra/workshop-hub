@@ -8,7 +8,7 @@ import { CiteBox } from "@/components/CiteBox";
 import type { Publication } from "@/hooks/usePublishedAbstracts";
 import type { AuthorInput } from "@/lib/authorAffiliations";
 
-export const KIND_TAG: Record<string, string> = { oral: "Oral", online: "Online", invited: "Invited", book: "Abstract book" };
+export const KIND_TAG: Record<string, string> = { oral: "Oral", poster: "Physical poster", online: "Online poster", invited: "Invited", book: "Abstract book" };
 
 export type AbstractDialogItem = {
   title: string; kind: string; session?: string | null; time?: string | null;
@@ -30,7 +30,7 @@ export function AbstractDialog({ item, open, onOpenChange, showLink = false }: {
       <DialogContent className="max-w-3xl max-h-[88vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={item.kind === "online" ? "secondary" : "default"}>{KIND_TAG[item.kind] ?? item.kind}</Badge>
+            <Badge variant={item.kind === "online" || item.kind === "poster" ? "secondary" : "default"}>{KIND_TAG[item.kind] ?? item.kind}</Badge>
             {item.session && <Badge variant="outline">{item.session}</Badge>}
             {item.time && <span className="font-mono text-xs text-muted-foreground">{item.time}</span>}
           </div>

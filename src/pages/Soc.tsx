@@ -76,7 +76,7 @@ const Soc = () => {
     try {
       const { downloadProgrammeDoc } = await import("@/lib/programmeDoc");
       const m = await downloadProgrammeDoc();
-      toast.success(`Programme downloaded: ${m.talkCount} talks, ${m.onlineCount} online.`);
+      toast.success(`Programme downloaded: ${m.talkCount} talks, ${m.posterCount} physical posters, ${m.onlineCount} online posters.`);
     } catch (e: any) { toast.error(e.message ?? "Could not create the programme."); }
     finally { setDocBusy(false); }
   };
@@ -172,7 +172,7 @@ const Soc = () => {
     <div className="container max-w-6xl py-12 space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-4">
         <h1 className="text-3xl font-bold">SOC dashboard</h1>
-        <div className="flex items-center gap-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
           <Button size="sm" onClick={doExport} disabled={exporting}>
             {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Export to Excel
@@ -277,7 +277,7 @@ const Soc = () => {
                 {a.reviews.map((r) => {
                   const avg = reviewAverage(r as any);
                   return (
-                    <div key={r.id} className="border rounded-md p-3 text-sm space-y-1">
+                    <div key={r.id} className="border rounded-md p-3 text-sm space-y-1 break-words">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs text-muted-foreground">Reviewer {r.assignment.reviewer_id.slice(0, 8)}</span>
                         <Badge>{r.recommendation ?? "—"}</Badge>

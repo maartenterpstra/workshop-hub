@@ -11,7 +11,7 @@ export function depositionMetadata(item: { title: string; creators: Creator[]; a
   return {
     title: item.title,
     upload_type: 'publication', publication_type: item.kind === 'book' ? 'book' : 'conferencepaper',
-    description: `<p>${escapeHtml(item.abstract_text).replace(/\n/g, '<br/>')}</p><p>AIinRT2027, Utrecht, 1–2 April 2027. ${escapeHtml(item.kind === 'invited' ? 'Invited talk' : item.kind === 'online' ? 'Online abstract' : item.kind === 'book' ? 'Abstract book' : 'Oral abstract')}.</p>`,
+    description: `<p>${escapeHtml(item.abstract_text).replace(/\n/g, '<br/>')}</p><p>AIinRT2027, Utrecht, 1–2 April 2027. ${escapeHtml(item.kind === 'invited' ? 'Invited talk' : item.kind === 'online' ? 'Online poster abstract' : item.kind === 'poster' ? 'Physical poster abstract' : item.kind === 'book' ? 'Abstract book' : 'Oral abstract')}.${item.kind === 'invited' || item.kind === 'book' ? '' : ' The archived file contains the abstract only.'}</p>`,
     creators: item.creators.map(c => ({ name: c.name, ...(c.affiliation ? { affiliation: c.affiliation } : {}), ...(c.orcid ? { orcid: c.orcid } : {}) })),
     access_right: 'open', license: 'cc-by-4.0',
     keywords: ['AIinRT2027', 'Artificial intelligence', 'Radiotherapy', ...(item.session_name ? [item.session_name] : [])],

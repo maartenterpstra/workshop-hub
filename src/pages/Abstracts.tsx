@@ -93,13 +93,14 @@ export default function Abstracts() {
       {item ? <ItemMeta item={item} /> : (
         <Helmet>
           <title>Published abstracts | AIinRT2027</title>
-          <meta name="description" content="Accepted oral and online abstracts and invited talks from AIinRT2027, with permanent DOI citations and archived PDFs." />
+          <meta name="description" content="Accepted talks, physical posters, online posters and invited talks from AIinRT2027, with permanent DOI citations and archived abstract PDFs." />
           <link rel="canonical" href={landingUrl("").replace(/\/$/, "")} />
         </Helmet>
       )}
       <div className="border-b border-border pb-8 mb-8">
         <h1 className="text-4xl font-bold mb-4">AIinRT2027 abstracts</h1>
         <p className="text-muted-foreground">Utrecht · 1–2 April 2027</p>
+        <p className="mt-3 max-w-3xl text-sm text-muted-foreground">Physical posters are presented at the venue. Online posters need no physical poster space; attending authors may use the provided PCs during breaks to discuss their work. DOI records archive the abstract only.</p>
       </div>
 
       {!items.length && !books.length ? (
@@ -153,7 +154,7 @@ export default function Abstracts() {
                 <Checkbox className="mt-1.5" checked={picked.has(p.slug)} onCheckedChange={(v) => toggle(p.slug, v === true)} aria-label={`Select ${p.title}`} />
                 <div className="min-w-0 flex-1">
                   <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                    <Badge variant={p.kind === "online" ? "secondary" : "default"}>{KIND_TAG[p.kind] ?? p.kind}</Badge>
+                    <Badge variant={p.kind === "online" || p.kind === "poster" ? "secondary" : "default"}>{KIND_TAG[p.kind] ?? p.kind}</Badge>
                     <span className="text-xs text-muted-foreground">{sessionOf(p)}</span>
                   </div>
                   <Link to={{ pathname: "/abstracts/" + p.slug, search: listPath.search }} className="text-lg font-semibold text-primary hover:underline break-words">{p.title}</Link>

@@ -66,6 +66,62 @@ export type Database = {
           },
         ]
       }
+      abstract_decision_responses: {
+        Row: {
+          abstract_id: string
+          attendance: string
+          consent_text_version: string
+          original_decision: string
+          publication_consent: boolean
+          responded_at: string
+          responded_by: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          abstract_id: string
+          attendance: string
+          consent_text_version?: string
+          original_decision: string
+          publication_consent?: boolean
+          responded_at?: string
+          responded_by: string
+          updated_at?: string
+        }
+        Update: {
+          abstract_id?: string
+          attendance?: string
+          consent_text_version?: string
+          original_decision?: string
+          publication_consent?: boolean
+          responded_at?: string
+          responded_by?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "abstract_decision_responses_abstract_id_fkey"
+            columns: ["abstract_id"]
+            isOneToOne: true
+            referencedRelation: "abstracts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "abstract_decision_responses_abstract_id_fkey"
+            columns: ["abstract_id"]
+            isOneToOne: true
+            referencedRelation: "reviewer_abstract_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "abstract_decision_responses_responded_by_fkey"
+            columns: ["responded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       abstract_decisions: {
         Row: {
           abstract_id: string
@@ -355,8 +411,10 @@ export type Database = {
       }
       app_config: {
         Row: {
+          author_response_closes_at: string
           debug_mode: boolean
           id: boolean
+          online_poster_score_threshold: number
           online_score_threshold: number
           presenter_change_closes_at: string | null
           review_closes_at: string | null
@@ -367,8 +425,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          author_response_closes_at?: string
           debug_mode?: boolean
           id?: boolean
+          online_poster_score_threshold?: number
           online_score_threshold?: number
           presenter_change_closes_at?: string | null
           review_closes_at?: string | null
@@ -378,8 +438,10 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          author_response_closes_at?: string
           debug_mode?: boolean
           id?: boolean
+          online_poster_score_threshold?: number
           online_score_threshold?: number
           presenter_change_closes_at?: string | null
           review_closes_at?: string | null
@@ -1140,6 +1202,18 @@ export type Database = {
       resolve_author_conflict: {
         Args: { _assignment_id: string }
         Returns: string
+      }
+      respond_to_decision: {
+        Args: {
+          _abstract_id: string
+          _attending: boolean
+          _publication_consent: boolean
+        }
+        Returns: {
+          attendance: string
+          decision: string
+          responded_at: string
+        }[]
       }
       set_presenter: {
         Args: { _abstract_id: string; _author_id?: string; _person?: Json }

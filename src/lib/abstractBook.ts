@@ -1,15 +1,15 @@
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import type { Publication } from '@/hooks/usePublishedAbstracts';
 
-const TAG: Record<string, string> = { oral: 'Oral', online: 'Online', invited: 'Invited' };
+const TAG: Record<string, string> = { oral: 'Oral', poster: 'Physical poster', online: 'Online poster', invited: 'Invited' };
 export const NO_SESSION = 'Invited talks';
 export const sessionOf = (p: { session_name: string | null }) => p.session_name ?? NO_SESSION;
 
-/** Contents of an abstract book: grouped by session (invited talks last), oral before online, then by number. */
+/** Contents of an abstract book: grouped by session, then talk, physical poster and online poster. */
 export function bookContents<T extends { kind: string; slug: string; session_name: string | null }>(items: T[]) {
   const accepted = items.filter((p) => p.kind !== 'book');
   const names = [...new Set(accepted.map(sessionOf))].sort((a, b) => Number(a === NO_SESSION) - Number(b === NO_SESSION) || a.localeCompare(b));
-  const rank = (k: string) => ['invited', 'oral', 'online'].indexOf(k);
+  const rank = (k: string) => ['invited', 'oral', 'poster', 'online'].indexOf(k);
   return names.map((session) => ({
     session,
     items: accepted.filter((p) => sessionOf(p) === session)

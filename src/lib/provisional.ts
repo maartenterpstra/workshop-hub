@@ -1,8 +1,10 @@
 /** Shared wording for provisional SOC decisions and reserved DOIs (Excel export and Word programme). */
+// The stored value "online" means an online poster; "poster" means a physical poster.
 export type DecisionLike = { abstract_id: string; decision: string; note?: string | null; confirmed_at?: string | null; emailed_at?: string | null };
 export type PublicationLike = { abstract_id: string | null; environment: string; doi: string | null; status?: string | null };
 
-export const DECISION_LABEL: Record<string, string> = { oral: "Talk", online: "Online", reject: "Rejected" };
+export { DECISION_LABEL } from "@/lib/decisionFormats";
+import { DECISION_LABEL } from "@/lib/decisionFormats";
 export const decisionLabel = (d?: DecisionLike | null) => (d ? DECISION_LABEL[d.decision] ?? d.decision : "");
 export const decisionStatus = (d?: DecisionLike | null) => (!d ? "" : d.emailed_at ? "Emailed" : d.confirmed_at ? "Confirmed" : "Draft");
 

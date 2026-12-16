@@ -15,7 +15,7 @@ export type ProgrammeAbstract = {
 };
 export type SavedSlot = { abstract_id: string; session_id: string; position: number };
 
-/** One talk or online abstract: presenter only, like the expert talk; full author lists stay on the website. */
+/** One talk or poster abstract: presenter only, like the expert talk; full author lists stay on the website. */
 export type ProgrammeEntry = { time: string | null; title: string; presenter: string; affiliation: string | null; doi: string };
 export type ProgrammeRow =
   | { kind: "item"; time: string; label: string; detail?: string }
@@ -23,8 +23,9 @@ export type ProgrammeRow =
   | { kind: "session"; time: string; id: string; title: string; chairs: SessionChair[]; expert: { title: string; speaker: string; affiliation: string }; talks: ProgrammeEntry[] };
 export type ProgrammeModel = {
   days: { label: string; date: string; rows: ProgrammeRow[] }[];
+  posters: { session: string; items: ProgrammeEntry[] }[];
   online: { session: string; items: ProgrammeEntry[] }[];
-  talkCount: number; onlineCount: number;
+  talkCount: number; posterCount: number; onlineCount: number;
 };
 
 function entry(a: ProgrammeAbstract, pubs: PublicationLike[], time: string | null): ProgrammeEntry {
@@ -41,7 +42,7 @@ function entry(a: ProgrammeAbstract, pubs: PublicationLike[], time: string | nul
 
 /**
  * What the public programme would show with the current decisions: talks in their session with times,
- * online abstracts listed per session. Rejected, undecided and withdrawn abstracts are left out, and
+ * physical and online posters listed separately per session. Rejected, undecided and withdrawn abstracts are left out, and
  * scores, reviewer names and author emails never enter the model.
  */
 export function buildProgrammeModel(input: {
@@ -72,13 +73,20 @@ export function buildProgrammeModel(input: {
       : { kind: "item", time: r.time, label: r.label, detail: r.location }),
   }));
 
-  const onlineAbstracts = live.filter((a) => decisionOf.get(a.id) === "online");
-  const online = sessions.map((s) => ({
+  const byDecision = (decision: "poster" | "online") => sessions.map((s) => ({
     session: `${s.id} ${s.title}`,
-    items: onlineAbstracts.filter((a) => sessionForTopic(a.topic) === s.id).sort((x, y) => x.title.localeCompare(y.title)).map((a) => entry(a, pubs, null)),
+    items: live.filter((a) => decisionOf.get(a.id) === decision && sessionForTopic(a.topic) === s.id)
+      .sort((x, y) => x.title.localeCompare(y.title)).map((a) => entry(a, pubs, null)),
   })).filter((g) => g.items.length > 0);
+  const posters = byDecision("poster");
+  const online = byDecision("online");
 
-  return { days, online, talkCount: orals.length, onlineCount: onlineAbstracts.length };
+  return {
+    days, posters, online,
+    talkCount: orals.length,
+    posterCount: posters.reduce((n, g) => n + g.items.length, 0),
+    onlineCount: online.reduce((n, g) => n + g.items.length, 0),
+  };
 }
 
 // ---- Word rendering ----
@@ -112,7 +120,7 @@ export function renderProgrammeDocument(m: ProgrammeModel, exportedOn: string): 
     para([run("Provisional programme", { bold: true, size: 32 })], { after: 40 }),
     para([run(`${siteConfig.dates} · ${siteConfig.location}`, { color: GREY })], { after: 120 }),
     para([run("Provisional programme: confidential until decisions are sent.", { bold: true, color: ORANGE })], { after: 40 }),
-    para([run(`Exported on ${exportedOn}. ${m.talkCount} talks and ${m.onlineCount} online abstracts. DOIs are reserved numbers and become active only after release.`, { color: GREY, size: 18 })], { after: 200 }),
+    para([run(`Exported on ${exportedOn}. ${m.talkCount} talks, ${m.posterCount} physical posters and ${m.onlineCount} online posters. DOIs are reserved numbers and become active only after release; archived files contain abstracts only.`, { color: GREY, size: 18 })], { after: 200 }),
   ];
   for (const d of m.days) {
     children.push(heading(`${d.label} — ${d.date}`, HeadingLevel.HEADING_1));
@@ -140,13 +148,21 @@ export function renderProgrammeDocument(m: ProgrammeModel, exportedOn: string): 
       ] })),
     }));
   }
-  if (m.online.length) {
-    children.push(heading("Online abstracts", HeadingLevel.HEADING_1));
-    children.push(para([run("Accepted for online publication with a DOI; not presented in a session.", { color: GREY })], { after: 120 }));
-    for (const g of m.online) {
+  const posterSections = (groups: { session: string; items: ProgrammeEntry[] }[]) => {
+    for (const g of groups) {
       children.push(heading(g.session, HeadingLevel.HEADING_2));
       g.items.forEach((e) => children.push(...entryParas(e, false)));
     }
+  };
+  if (m.posters.length) {
+    children.push(heading("Physical posters", HeadingLevel.HEADING_1));
+    children.push(para([run("Accepted for physical poster presentation. The provisional DOI archives the abstract only; poster files are collected separately.", { color: GREY })], { after: 120 }));
+    posterSections(m.posters);
+  }
+  if (m.online.length) {
+    children.push(heading("Online posters", HeadingLevel.HEADING_1));
+    children.push(para([run("No physical poster space is required. PCs are available during breaks for attending authors who wish to discuss their work. DOI records archive abstracts only.", { color: GREY })], { after: 120 }));
+    posterSections(m.online);
   }
   return new Document({
     creator: "AIinRT2027", title: "AIinRT2027 provisional programme",

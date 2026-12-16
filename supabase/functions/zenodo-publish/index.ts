@@ -49,7 +49,7 @@ Deno.serve(async req=>{
     const {data:cfg,error:cfgErr}=await admin.from('app_config').select('review_closes_at').eq('id',true).single();check(cfgErr);
     const {data:existing,error:listErr}=await admin.from('abstract_publications').select('*').eq('environment',b.environment);check(listErr);
     if(b.action==='dry_run'){
-      const {data:decisions,error:dErr}=await admin.from('abstract_decisions').select('abstract_id,decision,confirmed_at,abstract:abstracts(id,title,abstract_number,status)').in('decision',['oral','online']).not('confirmed_at','is',null);check(dErr);
+      const {data:decisions,error:dErr}=await admin.from('abstract_decisions').select('abstract_id,decision,confirmed_at,abstract:abstracts(id,title,abstract_number,status)').in('decision',['oral','poster','online']).not('confirmed_at','is',null);check(dErr);
       const eligible=[];
       for(const d of decisions??[]){const a=d.abstract;if(!a||a.status==='withdrawn'||a.id==='00000000-0000-4000-a000-000000000001')continue;
         const {data:own,error:oErr}=await admin.rpc('is_own_abstract_any',{_abstract_id:a.id,_uids:[uid]});check(oErr);if(own)continue;
@@ -64,18 +64,18 @@ Deno.serve(async req=>{
       const {data:d,error:dErr}=await admin.from('abstract_decisions').select('decision,confirmed_at,decided_by,confirmed_by,abstract:abstracts(id,abstract_number,title,background,methods,results,conclusion,file_path,status,topic:topics!abstracts_topic_id_fkey(name),authors:abstract_authors(name,affiliation,author_order))').eq('abstract_id',abstractId).single();check(dErr);
       const {data:decisionOwn,error:decisionOwnError}=await admin.rpc('is_own_abstract_any',{_abstract_id:abstractId,_uids:[uid,d?.decided_by,d?.confirmed_by].filter(Boolean)});check(decisionOwnError);
       if(decisionOwn)return json({error:'An independent admin must decide and confirm this abstract before publication.'},403);
-      const a=d?.abstract;accepted=!!d?.confirmed_at&&['oral','online'].includes(d.decision)&&a?.status!=='withdrawn';
+      const a=d?.abstract;accepted=!!d?.confirmed_at&&['oral','poster','online'].includes(d.decision)&&a?.status!=='withdrawn';
       if(!accepted||!a||!a.abstract_number)return json({error:'Only numbered, confirmed accepted abstracts can receive a DOI.'},400);
       item=item??(existing??[]).find((p:any)=>p.abstract_id===abstractId);
       if(item&&item.status!=='published'&&item.kind!==d.decision)return json({error:'The accepted format changed after DOI preparation. Check the existing draft before release.'},409);
-      if(!item){const {data:row,error}=await admin.from('abstract_publications').insert({abstract_id:abstractId,source_key:abstractId,environment:b.environment,kind:d.decision,slug:String(a.abstract_number),title:a.title,creators:[...(a.authors??[])].sort((x:any,y:any)=>x.author_order-y.author_order).map((x:any)=>({name:x.name,...(x.affiliation?{affiliation:x.affiliation}:{})})),abstract_text:[a.background,a.methods,a.results,a.conclusion].filter(Boolean).join('\n\n'),session_name:a.topic?.name,source_file_path:a.file_path}).select('*').single();check(error);item=row;}
+      if(!item){const {data:response}=await admin.from('abstract_decision_responses').select('publication_consent,responded_by,responded_at').eq('abstract_id',abstractId).maybeSingle();const {data:row,error}=await admin.from('abstract_publications').insert({abstract_id:abstractId,source_key:abstractId,environment:b.environment,kind:d.decision,slug:String(a.abstract_number),title:a.title,creators:[...(a.authors??[])].sort((x:any,y:any)=>x.author_order-y.author_order).map((x:any)=>({name:x.name,...(x.affiliation?{affiliation:x.affiliation}:{})})),abstract_text:[a.background,a.methods,a.results,a.conclusion].filter(Boolean).join('\n\n'),session_name:a.topic?.name,source_file_path:a.file_path,rights_confirmed:response?.publication_consent===true,permission_confirmed_by:response?.publication_consent===true?response.responded_by:null,permission_confirmed_at:response?.publication_consent===true?response.responded_at:null}).select('*').single();check(error);item=row;}
     }else if(!item&&b.action==='prepare'&&b.invited){
       const i=b.invited;item=(existing??[]).find((p:any)=>p.source_key===i.slug);
       if(!item){const {data:row,error}=await admin.from('abstract_publications').insert({source_key:i.slug,environment:b.environment,kind:'invited',slug:i.slug,title:i.title,creators:i.creators,abstract_text:i.abstract_text,source_file_path:i.file_path??null}).select('*').single();check(error);item=row;}
     }else if(!item&&b.action==='prepare'&&b.book){
       item=(existing??[]).find((p:any)=>p.source_key==='abstract-book');
       if(!item){const published=(existing??[]).filter((p:any)=>p.status==='published'&&p.kind!=='book');if(!published.length)return json({error:'Publish accepted abstracts before preparing the book.'},400);
-        const {data:row,error}=await admin.from('abstract_publications').insert({source_key:'abstract-book',environment:b.environment,kind:'book',slug:'abstract-book',title:'AIinRT2027 — Abstract book',creators:[{name:'AIinRT2027 Scientific Organizing Committee'}],abstract_text:`Accepted oral and online abstracts and invited talks from AIinRT2027, Utrecht, 1–2 April 2027. ${published.length} records.`,source_file_path:b.book.file_path}).select('*').single();check(error);item=row;}
+        const {data:row,error}=await admin.from('abstract_publications').insert({source_key:'abstract-book',environment:b.environment,kind:'book',slug:'abstract-book',title:'AIinRT2027 — Abstract book',creators:[{name:'AIinRT2027 Scientific Organizing Committee'}],abstract_text:`Accepted talks, physical posters, online posters and invited talks from AIinRT2027, Utrecht, 1–2 April 2027. ${published.length} abstract records.`,source_file_path:b.book.file_path}).select('*').single();check(error);item=row;}
     }
     if(!item||item.environment!==b.environment)return json({error:'Publication not found.'},404);
     if(item.status==='published')return json({publication:item,alreadyPublished:true});
@@ -111,7 +111,7 @@ Deno.serve(async req=>{
       const {data:row,error}=await admin.from('abstract_publications').update({status:'ready',doi,community_id:b.community??item.community_id,prepared_at:new Date().toISOString(),error:null}).eq('id',item.id).select('*').single();check(error);lockedId=null;return json({publication:row});
     }
     // Re-read the remote state: if a previous response was lost, do not publish twice.
-    if(!deposit.submitted)deposit=await zen(`/deposit/depositions/${item.zenodo_id}/actions/publish`,'POST');
+    if(!deposit.submitted){await zen(`/deposit/depositions/${item.zenodo_id}`,'PUT',{metadata:depositionMetadata(item,b.community??item.community_id)});deposit=await zen(`/deposit/depositions/${item.zenodo_id}/actions/publish`,'POST');}
     const recordId=deposit.record_id??deposit.id;const recordUrl=`${base}/records/${recordId}`;
     const {data:row,error}=await admin.from('abstract_publications').update({status:'published',doi:deposit.doi??item.doi,record_url:recordUrl,pdf_url:`${recordUrl}/files/${encodeURIComponent('AIinRT2027-'+item.slug+'.pdf')}?download=1`,published_at:new Date().toISOString(),error:null}).eq('id',item.id).select('*').single();check(error);lockedId=null;return json({publication:row});
   }catch(e){const message=e instanceof Error?e.message:'Publication failed.';if(lockedId&&admin)await admin.from('abstract_publications').update({status:'error',error:message}).eq('id',lockedId);return json({error:message},500);}

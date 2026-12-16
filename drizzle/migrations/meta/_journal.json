@@ -337,6 +337,20 @@
       "when": 1797360631309,
       "tag": "0047_require_sent_decision_for_presenter_change",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797437889176,
+      "tag": "0048_poster_formats_and_author_responses",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797438277970,
+      "tag": "0049_optimize_decision_response_policy",
+      "breakpoints": true
     }
   ]
 }

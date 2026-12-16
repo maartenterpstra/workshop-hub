@@ -1,4 +1,7 @@
-import { suggestOnline } from "@/lib/onlineSuggestion";
+import { suggestionFor } from "@/lib/onlineSuggestion";
+import { DECISION_LABEL, isAcceptedDecision, type AcceptedDecision, type Decision } from "@/lib/decisionFormats";
+import { DecisionResponsePanel, type DecisionResponse } from "@/components/DecisionResponsePanel";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { reassignSession, type SessionAssignment } from "@/lib/sessionReassignment";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FunctionsHttpError } from "@supabase/supabase-js";
@@ -23,13 +26,12 @@ import { proposeSchedule, retime, sessionsFor, countTalks, timetableProblems, ca
 export interface WorkflowAbstract {
   id: string; title: string; topic: string | null; avgScore: number | null; status: string; firstAuthor: string; reviewCount: number;
 }
-type Decision = "oral" | "online" | "reject";
 interface DecisionRow {
   abstract_id: string; decision: Decision; note: string | null; confirmed_at: string | null;
   emailed_at: string | null;
 }
 
-const LABEL: Record<Decision, string> = { oral: "Accept (talk)", online: "Accept (online)", reject: "Reject" };
+const LABEL: Record<Decision, string> = { oral: "Accept (talk)", poster: "Accept (physical poster)", online: "Accept (online poster)", reject: "Reject" };
 const selectCls = "h-9 rounded-md border border-input bg-background px-2 text-sm";
 
 const errText = async (e: unknown) => (e instanceof FunctionsHttpError ? await e.context.text() : (e as Error)?.message ?? "Failed");
@@ -44,8 +46,12 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
   const [slots, setSlots] = useState<Slot[]>([]);
   const [publishedAt, setPublishedAt] = useState<string | null>(null);
   const [threshold, setThreshold] = useState(3.5);
+  const [onlineThreshold, setOnlineThreshold] = useState(3.0);
+  const [responseClosesAt, setResponseClosesAt] = useState<string | null>(null);
+  const [responses, setResponses] = useState<Map<string, DecisionResponse>>(new Map());
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<any>(null);
+  const [responseEdit, setResponseEdit] = useState<string | null>(null);
   const [topics, setTopics] = useState<{ id: string; name: string }[]>([]);
   const [topicOf, setTopicOf] = useState<Map<string, SessionAssignment>>(new Map());
   // Abstracts the signed-in admin submitted or is listed on: the other admin decides those.
@@ -77,19 +83,29 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
   };
 
   const load = useCallback(async () => {
-    const [{ data: d }, { data: s }, { data: c }] = await Promise.all([
+    const [{ data: d }, { data: s }, { data: c }, { data: r }] = await Promise.all([
       supabase.from("abstract_decisions").select("*"),
       supabase.from("schedule_slots").select("*"),
-      supabase.from("app_config").select("schedule_published_at, online_score_threshold").eq("id", true).maybeSingle(),
+      supabase.from("app_config").select("schedule_published_at, online_score_threshold, online_poster_score_threshold, author_response_closes_at").eq("id", true).maybeSingle(),
+      supabase.from("abstract_decision_responses").select("abstract_id, attendance, publication_consent, original_decision, responded_at"),
     ]);
     setDecisions(new Map((d ?? []).map((r: any) => [r.abstract_id, r as DecisionRow])));
     setSlots((s ?? []).map((r: any) => ({ abstractId: r.abstract_id, sessionId: r.session_id, kind: r.kind, position: r.position, startTime: r.start_time, endTime: r.end_time })));
     setPublishedAt((c as any)?.schedule_published_at ?? null);
     if ((c as any)?.online_score_threshold != null) setThreshold(Number((c as any).online_score_threshold));
+    if ((c as any)?.online_poster_score_threshold != null) setOnlineThreshold(Number((c as any).online_poster_score_threshold));
+    setResponseClosesAt((c as any)?.author_response_closes_at ?? null);
+    setResponses(new Map((r ?? []).map((x: any) => [x.abstract_id, x as DecisionResponse])));
   }, []);
   useEffect(() => { load(); }, [load]);
 
   const allDecided = active.length > 0 && active.every((a) => decisions.has(a.id));
+  const responseSummary = useMemo(() => {
+    const accepted = active.filter((a) => decisions.get(a.id)?.decision && decisions.get(a.id)?.decision !== "reject" && decisions.get(a.id)?.emailed_at);
+    const answered = accepted.filter((a) => responses.has(a.id)).length;
+    const convertedTalks = accepted.filter((a) => decisions.get(a.id)?.decision === "online" && responses.get(a.id)?.original_decision === "oral").length;
+    return { accepted: accepted.length, answered, pending: accepted.length - answered, convertedTalks };
+  }, [active, decisions, responses]);
   const allConfirmed = allDecided && active.every((a) => decisions.get(a.id)?.confirmed_at);
 
   // ---- Step 1: decisions ----
@@ -191,13 +207,21 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><CalendarCheck className="h-5 w-5 text-primary" />Decisions, schedule & notifications</CardTitle>
-        <CardDescription>1) Record draft decisions while the SOC meets · 2) Confirm · 3) Propose and publish the schedule · 4) Send decision emails.</CardDescription>
-        <label className="mt-2 flex items-center gap-2 text-sm">Online suggestion threshold (average score)
-          <Input type="number" step="0.1" min="1" max="5" className="h-8 w-20" disabled={!isAdmin} key={threshold} defaultValue={threshold}
-            onBlur={async (e) => { const v = Number(e.target.value); if (!(v >= 1 && v <= 5) || v === threshold) return;
-              const { error } = await supabase.from("app_config").update({ online_score_threshold: v }).eq("id", true);
-              if (error) return toast.error(error.message); setThreshold(v); toast.success("Threshold saved."); }} />
-        </label>
+        <CardDescription>1) Record talk, physical-poster, online-poster and rejection drafts · 2) Confirm · 3) Propose and publish the talk schedule · 4) Preview and send decision emails.</CardDescription>
+        <div className="mt-2 flex flex-wrap gap-4">
+          <label className="flex items-center gap-2 text-sm">Physical poster threshold (average score)
+            <Input aria-label="Physical poster threshold" type="number" step="0.1" min="1" max="5" className="h-8 w-20" disabled={!isAdmin} key={threshold} defaultValue={threshold}
+              onBlur={async (e) => { const v = Number(e.target.value); if (!(v >= 1 && v <= 5) || v === threshold) return;
+                const { error } = await supabase.from("app_config").update({ online_score_threshold: v }).eq("id", true);
+                if (error) return toast.error(error.message); setThreshold(v); toast.success("Physical poster threshold saved."); }} />
+          </label>
+          <label className="flex items-center gap-2 text-sm">Online poster threshold (average score)
+            <Input aria-label="Online poster threshold" type="number" step="0.1" min="1" max="5" className="h-8 w-20" disabled={!isAdmin} key={onlineThreshold} defaultValue={onlineThreshold}
+              onBlur={async (e) => { const v = Number(e.target.value); if (!(v >= 1 && v <= 5) || v === onlineThreshold) return;
+                const { error } = await supabase.from("app_config").update({ online_poster_score_threshold: v }).eq("id", true);
+                if (error) return toast.error(error.message); setOnlineThreshold(v); toast.success("Online poster threshold saved."); }} />
+          </label>
+        </div>
       </CardHeader>
       <CardContent>
         <Tabs defaultValue="decisions">
@@ -209,6 +233,14 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
           </TabsList>
 
           <TabsContent value="decisions" className="space-y-4">
+            {responseSummary.accepted > 0 && (
+              <div className="flex flex-wrap gap-2 rounded-md border border-border bg-muted/30 p-3 text-sm" role="status">
+                <Badge variant="secondary">{responseSummary.answered} responses received</Badge>
+                <Badge variant={responseSummary.pending ? "outline" : "secondary"}>{responseSummary.pending} pending</Badge>
+                <span className="text-muted-foreground">Attendance and abstract-only CC BY 4.0 permission · deadline 15 January 2027, 23:59 Amsterdam time</span>
+                {responseSummary.convertedTalks > 0 && <Badge variant="destructive">{responseSummary.convertedTalks} talk{responseSummary.convertedTalks === 1 ? "" : "s"} converted online — retime the programme</Badge>}
+              </div>
+            )}
             {isAdmin && waiting.length > 0 && (
               <p className="rounded-md border border-secondary/40 bg-secondary/10 px-3 py-2 text-sm" data-testid="own-abstracts-note">
                 {waiting.length} abstract{waiting.length === 1 ? "" : "s"} where you are an author wait{waiting.length === 1 ? "s" : ""} for the other admin: {waiting.map((a) => label(a.id)).join(", ")}.
@@ -217,7 +249,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-left text-muted-foreground">
-                  <tr><th className="py-2 pr-2">Abstract</th><th className="pr-2">Session</th><th className="pr-2">Avg</th><th className="pr-2">Decision</th><th>Note to authors</th></tr>
+                  <tr><th className="py-2 pr-2">Abstract</th><th className="pr-2">Session</th><th className="pr-2">Avg</th><th className="pr-2">Decision</th><th className="pr-2">Note to authors</th><th>Author response</th></tr>
                 </thead>
                 <tbody>
                   {groupBySession(active, (a) => topicOf.get(a.id)?.topic_id, topics.map((t) => t.id)).map((g) => {
@@ -225,12 +257,13 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                     const talks = ds.filter((x) => x === "oral").length;
                     return [
                       <tr key={`h-${g.sessionId ?? "none"}`} className="bg-muted/60">
-                        <td colSpan={5} className="py-2 px-2">
+                        <td colSpan={6} className="py-2 px-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold">{g.sessionId ? topicName(g.sessionId) : "No session"}</span>
                             <span className="text-xs text-muted-foreground">{g.items.length} abstracts</span>
                             <Badge variant={talks > MAX_PAPERS_PER_SESSION ? "destructive" : talks > PAPERS_PER_SESSION ? "secondary" : "outline"}>{talks} talks</Badge>
-                            <Badge variant="outline">{ds.filter((x) => x === "online").length} online</Badge>
+                            <Badge variant="outline">{ds.filter((x) => x === "poster").length} physical posters</Badge>
+                            <Badge variant="outline">{ds.filter((x) => x === "online").length} online posters</Badge>
                             <Badge variant="outline">{ds.filter((x) => x === "reject").length} rejected</Badge>
                             <Badge variant="outline">{ds.filter((x) => !x).length} undecided</Badge>
                             {talks === MAX_PAPERS_PER_SESSION && <span className="text-xs text-secondary">{talks} talks: session extended by {PAPER_SLOT_MIN} min</span>}
@@ -240,6 +273,8 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                       </tr>,
                       ...g.items.map((a, i) => {
                     const d = decisions.get(a.id);
+                    const response = responses.get(a.id);
+                    const responseOverdue = Boolean(d?.emailed_at && d.decision !== "reject" && !response && responseClosesAt && new Date(responseClosesAt).getTime() < Date.now());
                     const locked = Boolean(d?.confirmed_at);
                     const own = isAdmin && ownIds.has(a.id);
                     return (
@@ -268,14 +303,24 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                             {(Object.keys(LABEL) as Decision[]).map((k) => <option key={k} value={k}>{LABEL[k]}</option>)}
                           </select>
                           {d?.emailed_at && <Badge variant="outline" className="ml-1 mt-1">emailed</Badge>}
-                          {!locked && isAdmin && !own && suggestOnline(a.avgScore, d?.decision, threshold) && (
-                            <button type="button" className="mt-1 block text-xs text-secondary hover:underline" onClick={() => saveDecision(a.id, { decision: "online" })}>
-                              Suggested: online (≥ {threshold}) · apply
+                          {d?.decision === "online" && <span className="mt-1 block text-xs text-muted-foreground">No physical space; discussion PCs available during breaks.</span>}
+                          {!locked && isAdmin && !own && suggestionFor(a.avgScore, d?.decision, threshold, onlineThreshold) && (
+                            <button type="button" className="mt-1 block text-xs text-secondary hover:underline" onClick={() => { const suggestion = suggestionFor(a.avgScore, d?.decision, threshold, onlineThreshold); if (suggestion) saveDecision(a.id, { decision: suggestion }); }}>
+                              Suggested: {DECISION_LABEL[suggestionFor(a.avgScore, d?.decision, threshold, onlineThreshold)!]} · apply
                             </button>)}
+                          {responses.get(a.id)?.original_decision !== d?.decision && responses.has(a.id) && (
+                            <span className="mt-1 block text-xs text-secondary">Originally {DECISION_LABEL[responses.get(a.id)!.original_decision]}; converted after the author’s attendance response.</span>
+                          )}
                         </td>
-                        <td className="py-2">
+                        <td className="py-2 pr-2">
                           <Input disabled={locked || !d || !isAdmin || own} defaultValue={d?.note ?? ""} placeholder="Optional"
                             onBlur={(e) => d && e.target.value !== (d.note ?? "") && saveDecision(a.id, { note: e.target.value || null })} />
+                        </td>
+                        <td className="py-2 text-xs">
+                          {d?.decision === "reject" ? <span className="text-muted-foreground">Not required</span> : response ? (
+                            <div className="space-y-1"><Badge variant={response.attendance === "attending" ? "secondary" : "outline"}>{response.attendance === "attending" ? "Attending" : "Not attending"}</Badge><p className="text-muted-foreground">Abstract CC BY permission recorded</p></div>
+                          ) : responseOverdue ? <Badge variant="destructive">Response overdue</Badge> : <span className="text-muted-foreground">{d?.emailed_at ? "No response yet" : "Available after email"}</span>}
+                          {isAdmin && d?.emailed_at && isAcceptedDecision(d.decision) && <Button size="sm" variant="ghost" className="mt-1 h-7 px-1 text-xs" onClick={() => setResponseEdit(a.id)}>{response ? "Correct response" : "Record response"}</Button>}
                         </td>
                       </tr>
                     );
@@ -307,6 +352,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
           </TabsContent>
 
           <TabsContent value="schedule" className="space-y-4">
+            {responseSummary.convertedTalks > 0 && <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{responseSummary.convertedTalks} talk{responseSummary.convertedTalks === 1 ? " was" : "s were"} converted to online posters after non-attendance. Propose, save and republish the timetable to close the gaps.</p>}
             <div className="flex flex-wrap gap-2 items-center">
               <Button variant="outline" onClick={propose}><Sparkles className="h-4 w-4" />Propose schedule</Button>
               <Button variant="outline" onClick={saveSchedule} disabled={busy}>Save</Button>
@@ -352,7 +398,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
 
           <TabsContent value="emails" className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Only the first author gets the decision, average scores and anonymous feedback. Talks include session and time. Save the schedule first.
+              Only the first author gets the decision, average scores and anonymous feedback, merged into one email across their abstracts. Every acceptance includes the 15 January response request, abstract-only CC BY 4.0 permission and the phiRO VSI invitation. Save the talk schedule first.
               {" "}{unsent} abstract{unsent === 1 ? "" : "s"} not yet emailed.
             </p>
             {isAdmin ? (
@@ -364,6 +410,17 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
           {isAdmin && <TabsContent value="publications"><PublicationPanel /></TabsContent>}
         </Tabs>
       </CardContent>
+
+      <Dialog open={Boolean(responseEdit)} onOpenChange={(open) => !open && setResponseEdit(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>Record or correct the author response</DialogTitle><DialogDescription>Use this for a response received from the author or an agreed correction. The same attendance and publication rules apply.</DialogDescription></DialogHeader>
+          {responseEdit && isAcceptedDecision(decisions.get(responseEdit)?.decision) && (
+            <DecisionResponsePanel abstractId={responseEdit} decision={decisions.get(responseEdit)!.decision as AcceptedDecision}
+              response={responses.get(responseEdit)} closesAt={responseClosesAt} allowClosed
+              onSaved={() => { setResponseEdit(null); load(); }} />
+          )}
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={Boolean(preview)} onOpenChange={(o) => !o && setPreview(null)}>
         <AlertDialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">

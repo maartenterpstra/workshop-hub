@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { landingUrl, canRelease } from "../_shared/publication.ts";
-import { averageScores, firstAuthorEmail, groupByRecipient, mergeSections } from "../_shared/decisionMail.ts";
+import { averageScores, decisionEmail, firstAuthorEmail, firstAuthorName, groupByRecipient, mergeSections } from "../_shared/decisionMail.ts";
 import { groupRecipients, remainingBudget, sentLast24h } from "../_shared/emailBudget.ts";
 
 const FROM_ADDRESS = "AIinRT2027 <abstracts@aiinrt.org>";
@@ -117,45 +117,7 @@ Deno.serve(async (req) => {
 });
 
 // ---------- SOC decision emails ----------
-const SESSIONS: Record<string, string> = {
-  S1: "S1 Segmentation & Registration (Day 1, 1 April 2027)",
-  S2: "S2 Reconstruction & Synthesis (Day 1, 1 April 2027)",
-  S3: "S3 Foundation Models, Text, Explainability & Uncertainty (Day 1, 1 April 2027)",
-  S4: "S4 Dose & Adaptive Workflows (Day 2, 2 April 2027)",
-  S5: "S5 Clinical Predictions & Outcomes (Day 2, 2 April 2027)",
-  S6: "S6 Implementation, QA & Ethics (Day 2, 2 April 2027)",
-};
-const STATUS: Record<string, string> = { oral: "accepted_oral", online: "accepted_online", reject: "rejected", };
-
-function decisionEmail(kind: string, title: string, slot: any, note: string | null, feedback: any[] = [], scores?: ReturnType<typeof averageScores>) {
-  const t = `"${title}"`;
-  let subject = "", body = "";
-  if (kind === "oral") {
-    subject = `AIinRT2027: your abstract is accepted for an oral presentation`;
-    body = `We are pleased to inform you that your abstract ${t} has been accepted for an ORAL presentation at AIinRT2027 (1–2 April 2027, Utrecht).\n\nSession: ${SESSIONS[slot?.session_id] ?? "to be confirmed"}\nTime: ${slot?.start_time ? `${slot.start_time}–${slot.end_time}` : "to be confirmed"}\nFormat: 9 minutes presentation + 3 minutes discussion.\n\nPlease make sure the presenting author registers for the workshop: https://aiinrt.org/registration`;
-  } else if (kind === "online") {
-    subject = `AIinRT2027: your abstract is accepted for online publication`;
-    body = `Your abstract ${t} has been accepted for ONLINE publication in the AIinRT2027 abstract collection and abstract book. This is not a scheduled oral presentation.\n\nWe would be delighted to welcome you at the workshop: https://aiinrt.org/registration`;
-  } else {
-    subject = `AIinRT2027: decision on your abstract`;
-    body = `Thank you for submitting your abstract ${t} to AIinRT2027. After careful peer review, the Scientific Organizing Committee regrets that it could not be included in the programme this year.\n\nWe would be delighted to welcome you at the workshop: https://aiinrt.org/registration`;
-  }
-  if (note?.trim()) body += `\n\nNote from the committee:\n${note.trim()}`;
-  if (scores && scores.per.length) {
-    body += `\n\nAverage reviewer scores (1–5, ${scores.reviewers} reviewer${scores.reviewers === 1 ? "" : "s"}):`;
-    for (const p of scores.per) body += `\n- ${p.label}: ${p.avg.toFixed(1)}`;
-    if (scores.overall !== null) body += `\nOverall average: ${scores.overall.toFixed(1)}`;
-  }
-  if (feedback.length) {
-    body += `\n\nReviewer feedback (anonymous):`;
-    feedback.forEach((f, i) => {
-      body += `\n\nReviewer ${i + 1}\n- Where is the value? ${f.feedback_value}\n- What could be done better? ${f.feedback_improve}\n- Tips: ${f.feedback_tips}`;
-      if (f.comments_for_authors?.trim()) body += `\n- Further comments: ${f.comments_for_authors.trim()}`;
-    });
-    body += `\n\nYou can also read this feedback at https://aiinrt.org/my-abstracts.`;
-  }
-  return { subject, body };
-}
+const STATUS: Record<string, string> = { oral: "accepted_oral", poster: "accepted_poster", online: "accepted_online", reject: "rejected", };
 
 async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, resendKey: string) {
   const dryRun = b.dryRun === true;
@@ -168,7 +130,7 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
   if (resend && !only) return json({ error: "Resending requires one abstract." }, 400);
 
   let q = admin.from("abstract_decisions")
-    .select("abstract_id, decision, note, emailed_at, decided_by, confirmed_by, abstract:abstracts(id, title, status, submitted_by, authors:abstract_authors(email, author_order))")
+    .select("abstract_id, decision, note, emailed_at, decided_by, confirmed_by, abstract:abstracts(id, title, status, submitted_by, authors:abstract_authors(name, email, author_order))")
     .not("confirmed_at", "is", null);
   if (only) q = q.eq("abstract_id", only);
   if (!resend) q = q.is("emailed_at", null);
@@ -196,20 +158,20 @@ async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, re
       .eq("abstract_id", a.id).neq("status", "declined_coi");
     const revs = (asg ?? []).flatMap((x: any) => x.reviews == null ? [] : Array.isArray(x.reviews) ? x.reviews : [x.reviews]);
     const scores = averageScores(revs);
-    const feedback = revs.filter((r: any) => r.feedback_value || r.comments_for_authors?.trim())
+    const feedback = revs.filter((r: any) => r.feedback_value?.trim() || r.feedback_improve?.trim() || r.feedback_tips?.trim() || r.comments_for_authors?.trim())
       .sort((x: any, y: any) => String(x.submitted_at).localeCompare(String(y.submitted_at)));
     const mail = decisionEmail(kind, String(a.title).replace(/[\r\n]+/g, " "), slot, d.note, feedback, scores);
-    if (["oral", "online"].includes(kind)) {
+    const firstName = firstAuthorName(a.authors ?? []);
+    if (["oral", "poster", "online"].includes(kind)) {
       const { data: publication } = await admin.from("abstract_publications").select("doi,slug,status").eq("abstract_id", a.id).eq("environment", "production").maybeSingle();
       if (publication?.doi) mail.body += `\n\n${publication.status === "published" ? "Publication DOI" : "Reserved DOI (not yet publicly registered)"}: ${publication.doi}`;
       if (publication?.status === "published") mail.body += `\nPublished abstract: ${landingUrl(publication.slug)}`;
-      if (publication?.status !== "published") mail.body += `\n\nBefore public archiving with a DOI under Creative Commons Attribution 4.0, we need explicit publication permission from the authors. Please reply to m.maspero@umcutrecht.nl confirming that all authors agree to publication of the abstract PDF and author names under this licence.`;
     }
-    items.push({ d, a, kind, slot, groups, recipients: groups.flat(), mail });
+    items.push({ d, a, kind, slot, groups, recipients: groups.flat(), firstName, mail });
   }
 
   const mails = groupByRecipient(items.filter((it) => it.recipients.length).map((it) => ({ ...it, to: it.recipients[0] as string })))
-    .map((g) => ({ ...g, mail: mergeSections(g.items.map((it) => ({ abstractId: it.a.id, kind: it.kind, ...it.mail }))) }));
+    .map((g) => ({ ...g, mail: mergeSections(g.items.map((it) => ({ abstractId: it.a.id, kind: it.kind, firstName: it.firstName, ...it.mail }))) }));
 
   if (dryRun) {
     const byKind: Record<string, number> = {};

@@ -28,10 +28,12 @@ export async function exportAbstractsExcel() {
   if (disclosureError) throw disclosureError;
   const { data: decisions, error: decisionError } = await supabase.from("abstract_decisions").select("abstract_id, decision, note, confirmed_at, emailed_at");
   if (decisionError) throw decisionError;
+  const { data: responses, error: responseError } = await supabase.from("abstract_decision_responses").select("abstract_id, attendance, publication_consent, original_decision, responded_at");
+  if (responseError) throw responseError;
   // DOI drafts are admin-only; SOC members simply get an empty DOI column.
   const { data: publications } = await supabase.from("abstract_publications").select("abstract_id, environment, doi, status");
   const abstracts = (data ?? []) as any[];
-  const wb = buildAbstractsWorkbook(abstracts, disclosures ?? [], (decisions ?? []) as DecisionLike[], (publications ?? []) as PublicationLike[]);
+  const wb = buildAbstractsWorkbook(abstracts, disclosures ?? [], (decisions ?? []) as DecisionLike[], (publications ?? []) as PublicationLike[], responses ?? []);
   const buf = await wb.xlsx.writeBuffer();
   const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const url = URL.createObjectURL(blob);
@@ -46,8 +48,9 @@ export async function exportAbstractsExcel() {
 }
 
 /** Pure workbook generation, also used to verify stored scores and explanatory notes. */
-export function buildAbstractsWorkbook(data: any[], disclosures: any[] = [], decisions: DecisionLike[] = [], publications: PublicationLike[] = []) {
+export function buildAbstractsWorkbook(data: any[], disclosures: any[] = [], decisions: DecisionLike[] = [], publications: PublicationLike[] = [], responses: any[] = []) {
   const decisionOf = new Map(decisions.map((d) => [d.abstract_id, d]));
+  const responseOf = new Map(responses.map((r) => [r.abstract_id, r]));
   const abstracts = [...data].filter((a) => a.id !== DEMO_ABSTRACT_ID && a.status !== "withdrawn").sort((a, b) =>
     (a.topic?.name ?? "").localeCompare(b.topic?.name ?? "") || a.title.localeCompare(b.title),
   );
@@ -78,7 +81,7 @@ export function buildAbstractsWorkbook(data: any[], disclosures: any[] = [], dec
   }
 
   // Abstracts sheet: stored values (not formulas) so averages show in every viewer.
-  sum.addRow(["Session", "Second session", "Title", "First author", "Presenting author", "Author emails", "Status", "Reviews", ...crit.map((c) => `Avg ${c[1]}`), "Total average", "Provisional decision", "Decision status", "Note to authors", "Provisional DOI"]);
+  sum.addRow(["Session", "Second session", "Title", "First author", "Presenting author", "Author emails", "Status", "Reviews", ...crit.map((c) => `Avg ${c[1]}`), "Total average", "Provisional decision", "Decision status", "Note to authors", "Provisional DOI", "Attendance", "Publication permission", "Original accepted format", "Response saved at"]);
   const firstAvg = 9;
   for (const a of abstracts) {
     const authors = [...toList<any>(a.authors)].sort((x: any, y: any) => x.author_order - y.author_order);
@@ -87,16 +90,17 @@ export function buildAbstractsWorkbook(data: any[], disclosures: any[] = [], dec
     const s = summarizeReviews(reviewsOf(a));
     const dec = decisionOf.get(a.id);
     const doi = provisionalDoi(publications, a.id);
-    const row = sum.addRow([a.topic?.name ?? "", a.second_topic?.name ?? "", `${formatAbstractNumber(a.abstract_number)} · ${a.title}`, authors[0]?.name ?? "", presenting, emails, a.status.replace(/_/g, " "), s.reviews, ...s.criteria, s.total, decisionLabel(dec), decisionStatus(dec), dec?.note ?? "", doi.doi ? (doi.test ? `${doi.doi} (test DOI)` : doi.doi) : ""]);
+    const response: any = responseOf.get(a.id);
+    const row = sum.addRow([a.topic?.name ?? "", a.second_topic?.name ?? "", `${formatAbstractNumber(a.abstract_number)} · ${a.title}`, authors[0]?.name ?? "", presenting, emails, a.status.replace(/_/g, " "), s.reviews, ...s.criteria, s.total, decisionLabel(dec), decisionStatus(dec), dec?.note ?? "", doi.doi ? (doi.test ? `${doi.doi} (test DOI)` : doi.doi) : "", response ? (response.attendance === "attending" ? "Attending" : "Not attending") : "No response", response ? (response.publication_consent ? "CC BY 4.0 permitted" : "Not permitted") : "Pending", response ? decisionLabel({ abstract_id: a.id, decision: response.original_decision }) : "", response?.responded_at ?? ""]);
     for (let c = firstAvg; c <= firstAvg + crit.length; c++) row.getCell(c).numFmt = SCORE_FMT;
     row.getCell(firstAvg + crit.length).font = { bold: true };
   }
 
   // Session averages sheet.
-  ses.addRow(["Session", "Abstracts", "Reviews", ...crit.map((c) => `Avg ${c[1]}`), "Total average", "Talks", "Online", "Rejected", "Undecided"]);
+  ses.addRow(["Session", "Abstracts", "Reviews", ...crit.map((c) => `Avg ${c[1]}`), "Total average", "Talks", "Physical posters", "Online posters", "Rejected", "Undecided"]);
   const tally = (session: string, kind: string | null) => abstracts.filter((a) => (a.topic?.name ?? "No session") === session && (decisionOf.get(a.id)?.decision ?? null) === kind).length;
   for (const s of summarizeSessions(abstracts.map((a) => ({ session: a.topic?.name ?? "No session", reviews: reviewsOf(a) })))) {
-    const row = ses.addRow([s.session, s.abstracts, s.reviews, ...s.criteria, s.total, tally(s.session, "oral"), tally(s.session, "online"), tally(s.session, "reject"), tally(s.session, null)]);
+    const row = ses.addRow([s.session, s.abstracts, s.reviews, ...s.criteria, s.total, tally(s.session, "oral"), tally(s.session, "poster"), tally(s.session, "online"), tally(s.session, "reject"), tally(s.session, null)]);
     for (let c = 4; c <= 4 + crit.length; c++) row.getCell(c).numFmt = SCORE_FMT;
     row.getCell(4 + crit.length).font = { bold: true };
   }
@@ -127,8 +131,9 @@ export function buildAbstractsWorkbook(data: any[], disclosures: any[] = [], dec
   // Decision columns follow the ordinary total average.
   const decCol = firstAvg + crit.length + 1;
   [20, 16, 40, 30].forEach((w, i) => { sum.getColumn(decCol + i).width = w; sum.getColumn(decCol + i).numFmt = "@"; });
-  [8, 8, 9, 10].forEach((w, i) => { ses.getColumn(5 + crit.length + i).width = w; ses.getColumn(5 + crit.length + i).numFmt = "0"; });
-  const decisionNote = "Decisions are provisional until confirmed by an admin (status Draft), and final for authors only once emailed. A provisional DOI is a number reserved on Zenodo; it does not resolve until the abstract is released with the authors' permission.";
+  [8, 14, 14, 9, 10].forEach((w, i) => { ses.getColumn(5 + crit.length + i).width = w; ses.getColumn(5 + crit.length + i).numFmt = "0"; });
+  [decCol + 4, decCol + 5, decCol + 6, decCol + 7].forEach((column, i) => { sum.getColumn(column).width = [20, 24, 22, 24][i]; });
+  const decisionNote = "Outcomes are Talk, Physical poster, Online poster or Rejected. Both poster thresholds are inclusive and apply only to non-talks. Decisions are provisional until confirmed by an admin (status Draft), and final for authors only once emailed. Authors respond with attendance and abstract-only CC BY 4.0 permission by 15 January 2027. If nobody attends, a talk or physical poster becomes an online poster; Original accepted format preserves the first outcome. A provisional DOI is a number reserved on Zenodo and archives the abstract only after release with author permission.";
   sum.getCell(1, decCol).note = decisionNote;
   const notes = wb.addWorksheet("Notes");
   notes.addRow(["Topic", "Explanation"]);
@@ -138,7 +143,7 @@ export function buildAbstractsWorkbook(data: any[], disclosures: any[] = [], dec
   notes.getColumn(2).width = 100;
   for (const rowNumber of [2, 3]) {
     notes.getCell(rowNumber, 2).alignment = { wrapText: true, vertical: "top" };
-    notes.getRow(rowNumber).height = rowNumber === 2 ? 90 : 60;
+    notes.getRow(rowNumber).height = rowNumber === 2 ? 90 : 120;
   }
   styleHeader(notes);
   return wb;

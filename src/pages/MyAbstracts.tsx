@@ -19,6 +19,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import { formatAmsterdam } from "@/lib/formatDate";
 import { officialDecisionsMap } from "@/lib/officialDecisions";
+import { AUTHOR_DECISION_LABEL, abstractStatusFor, isAcceptedDecision, type AcceptedDecision } from "@/lib/decisionFormats";
+import { DecisionResponsePanel, type DecisionResponse } from "@/components/DecisionResponsePanel";
 
 interface AbstractSummary {
   id: string;
@@ -43,7 +45,7 @@ interface CoAuthored {
   conclusion: string | null;
   file_path: string | null;
   topic: { name: string } | null;
-  authors: { name: string; author_order: number; is_presenting: boolean }[];
+  authors: { name: string; email: string | null; author_order: number; is_presenting: boolean }[];
 }
 
 const openPdf = async (path: string) => {
@@ -58,7 +60,7 @@ const openPdf = async (path: string) => {
 
 const MyAbstracts = () => {
   const { user } = useAuth();
-  const { submissionOpen, closesAt, loading: configLoading } = useAppConfig();
+  const { submissionOpen, closesAt, authorResponseClosesAt, loading: configLoading } = useAppConfig();
   const [abstracts, setAbstracts] = useState<AbstractSummary[]>([]);
   const [loadError, setLoadError] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -88,11 +90,20 @@ const MyAbstracts = () => {
   };
   const [busyId, setBusyId] = useState<string | null>(null);
   const [decisions, setDecisions] = useState<Record<string, { decision: string; note: string | null }>>({});
-  useEffect(() => {
+  const [responses, setResponses] = useState<Record<string, DecisionResponse>>({});
+  const loadDecisions = () => {
     if (!user) return;
     supabase.from("abstract_decisions").select("abstract_id, decision, note, emailed_at").not("emailed_at", "is", null)
       .then(({ data }) => setDecisions(officialDecisionsMap(data)));
-  }, [user]);
+    supabase.from("abstract_decision_responses").select("abstract_id, attendance, publication_consent, original_decision, responded_at")
+      .then(({ data, error }) => { if (!error) setResponses(Object.fromEntries((data ?? []).map((r) => [r.abstract_id, r as DecisionResponse]))); });
+  };
+  useEffect(() => { loadDecisions(); }, [user]);
+  const responseSaved = (abstractId: string, decision: AcceptedDecision, response: DecisionResponse) => {
+    setDecisions((current) => ({ ...current, [abstractId]: { ...current[abstractId], decision } }));
+    setResponses((current) => ({ ...current, [abstractId]: response }));
+    setAbstracts((current) => current.map((a) => a.id === abstractId ? { ...a, status: abstractStatusFor(decision) } : a));
+  };
 
   const toggleWithdraw = async (abstract: AbstractSummary, restore: boolean) => {
     setBusyId(abstract.id);
@@ -136,7 +147,7 @@ const MyAbstracts = () => {
         if (!ids.length || !active) return;
         const { data } = await supabase
           .from("abstracts")
-          .select("id, abstract_number, title, status, background, methods, results, conclusion, file_path, topic:topics!abstracts_topic_id_fkey(name), authors:abstract_authors(name, author_order, is_presenting)")
+          .select("id, abstract_number, title, status, background, methods, results, conclusion, file_path, topic:topics!abstracts_topic_id_fkey(name), authors:abstract_authors(name, email, author_order, is_presenting)")
           .in("id", ids)
           .neq("submitted_by", user.id);
         if (active) setCoAuthored((data ?? []) as CoAuthored[]);
@@ -169,6 +180,12 @@ const MyAbstracts = () => {
         )}
       </div>
 
+      {Object.values(decisions).some((d) => isAcceptedDecision(d.decision)) && (
+        <div className="rounded-md border border-secondary/40 bg-secondary/5 p-4 text-sm">
+          For every accepted abstract, confirm attendance and abstract-only CC BY 4.0 publication permission by <strong>15 January 2027, 23:59 Amsterdam time</strong>. If nobody will present a talk or physical poster, it becomes an online poster. Online posters may use the discussion PCs during breaks.
+        </div>
+      )}
+
       {!submissionOpen && (
         <div className="flex items-center gap-2 rounded-md border border-border bg-muted p-4 text-sm text-muted-foreground">
           <LockKeyhole className="h-4 w-4" />
@@ -199,7 +216,7 @@ const MyAbstracts = () => {
               <Badge variant={abstract.figure_paths?.length ? "secondary" : "destructive"}>{abstract.figure_paths?.length ? `${abstract.figure_paths.length} figure${abstract.figure_paths.length === 1 ? "" : "s"} ✓` : "No figures"}</Badge>
             </div>
           </CardHeader>
-          {decisions[abstract.id]?.decision === "oral" && <PresenterPanel abstractId={abstract.id} />}
+          {decisions[abstract.id]?.decision === "oral" && responses[abstract.id]?.attendance !== "not_attending" && <PresenterPanel abstractId={abstract.id} />}
           {abstract.status === "submitted" && !(abstract.figure_paths?.length) && (
             <div className="mx-6 mb-3 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
               This abstract has no figure or table image. At least one is required — please edit the abstract and add one{submissionOpen ? "" : " (contact the organizers)"}.
@@ -208,10 +225,15 @@ const MyAbstracts = () => {
           {decisions[abstract.id] && (
             <div className="mx-6 mb-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
               <span className="font-semibold text-foreground">Committee decision: </span>
-              {({ oral: "accepted for an oral presentation", online: "accepted for online publication", reject: "not accepted" } as Record<string, string>)[decisions[abstract.id].decision]}
+              {AUTHOR_DECISION_LABEL[decisions[abstract.id].decision as keyof typeof AUTHOR_DECISION_LABEL]}
               {decisions[abstract.id].note && <p className="mt-1 text-muted-foreground">{decisions[abstract.id].note}</p>}
               <ReviewFeedback abstractId={abstract.id} />
             </div>
+          )}
+          {isAcceptedDecision(decisions[abstract.id]?.decision) && (
+            <DecisionResponsePanel abstractId={abstract.id} decision={decisions[abstract.id].decision as AcceptedDecision}
+              response={responses[abstract.id]} closesAt={authorResponseClosesAt}
+              onSaved={(decision, response) => responseSaved(abstract.id, decision, response)} />
           )}
           <CardContent className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground">
@@ -266,7 +288,7 @@ const MyAbstracts = () => {
         <section className="space-y-4 pt-4">
           <div>
             <h2 className="text-2xl font-semibold">Abstracts where you are co-author</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Read-only. Only the submitting author can edit or withdraw these abstracts.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Read-only except for the verified first author’s attendance and publication response. Only the submitting author can edit or withdraw these abstracts.</p>
           </div>
           {coAuthored.map((a) => (
             <Card key={a.id}>
@@ -285,11 +307,22 @@ const MyAbstracts = () => {
               {decisions[a.id] && (
                 <div className="mx-6 mb-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
                   <span className="font-semibold text-foreground">Committee decision: </span>
-                  {({ oral: "accepted for an oral presentation", online: "accepted for online publication", reject: "not accepted" } as Record<string, string>)[decisions[a.id].decision]}
+                  {AUTHOR_DECISION_LABEL[decisions[a.id].decision as keyof typeof AUTHOR_DECISION_LABEL]}
                   {decisions[a.id].note && <p className="mt-1 text-muted-foreground">{decisions[a.id].note}</p>}
                 </div>
               )}
-              {decisions[a.id]?.decision === "oral" && <PresenterPanel abstractId={a.id} />}
+              {decisions[a.id]?.decision === "oral" && responses[a.id]?.attendance !== "not_attending" && <PresenterPanel abstractId={a.id} />}
+              {isAcceptedDecision(decisions[a.id]?.decision) && mailboxVerified && (() => {
+                const firstEmail = [...a.authors].filter((au) => au.email).sort((x, y) => x.author_order - y.author_order)[0]?.email;
+                return firstEmail?.toLowerCase() === user?.email?.toLowerCase() ? (
+                  <DecisionResponsePanel abstractId={a.id} decision={decisions[a.id].decision as AcceptedDecision}
+                    response={responses[a.id]} closesAt={authorResponseClosesAt}
+                    onSaved={(decision, response) => {
+                      setDecisions((current) => ({ ...current, [a.id]: { ...current[a.id], decision } }));
+                      setResponses((current) => ({ ...current, [a.id]: response }));
+                    }} />
+                ) : null;
+              })()}
               <CardContent className="space-y-3 text-sm">
                 <details>
                   <summary className="cursor-pointer font-medium">Show abstract text</summary>

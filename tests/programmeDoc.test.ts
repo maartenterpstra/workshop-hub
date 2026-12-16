@@ -13,12 +13,12 @@ const dec = (id: string, decision: string) => ({ abstract_id: id, decision });
 describe("provisional programme", () => {
   const abstracts = [
     ...[1, 2, 3, 4, 5, 6].map((n) => abs(`a${n}`, n)),
-    abs("on7", 3.6), abs("rej8", 1), abs("und9", 4),
+    abs("on7", 3.6), abs("po12", 3.7), abs("rej8", 1), abs("und9", 4),
     { ...abs("wd10", 5), status: "withdrawn" },
     abs("sub11", 4.9, "Segmentation & Registration", [author("Main Author", 0), author("Co Author", 1),
       { name: "Stand In", affiliation: "Other Hospital", is_presenting: true, author_order: 99, is_substitute: true, on_behalf_of_name: "Main Author" }]),
   ];
-  const decisions = [...[1, 2, 3, 4, 5, 6].map((n) => dec(`a${n}`, "oral")), dec("on7", "online"), dec("rej8", "reject"), dec("wd10", "oral"), dec("sub11", "oral")];
+  const decisions = [...[1, 2, 3, 4, 5, 6].map((n) => dec(`a${n}`, "oral")), dec("on7", "online"), dec("po12", "poster"), dec("rej8", "reject"), dec("wd10", "oral"), dec("sub11", "oral")];
   const publications = [{ abstract_id: "a6", environment: "production", doi: "10.5281/zenodo.123" }, { abstract_id: "on7", environment: "sandbox", doi: "10.5072/zenodo.9" }];
   const m = buildProgrammeModel({ abstracts, decisions, publications });
   const session = (id: string) => m.days.flatMap((d) => d.rows).find((r) => r.kind === "session" && r.id === id) as any;
@@ -40,7 +40,13 @@ describe("provisional programme", () => {
     expect(m.onlineCount).toBe(1);
   });
 
-  test("online abstracts are listed per session with their DOI", () => {
+  test("physical posters are listed separately from talks and online posters", () => {
+    expect(m.posterCount).toBe(1);
+    expect(m.posters).toEqual([{ session: `S6 ${S6}`, items: [expect.objectContaining({ title: "Title po12", time: null })] }]);
+    expect(JSON.stringify(m.days)).not.toContain("Title po12");
+  });
+
+  test("online posters are listed per session with their DOI", () => {
     expect(m.online).toEqual([{ session: `S6 ${S6}`, items: [expect.objectContaining({ title: "Title on7", doi: "10.5072/zenodo.9 (test DOI)", time: null })] }]);
   });
 
@@ -80,20 +86,24 @@ describe("Excel export: provisional decisions", () => {
        { abstract_id: "b", decision: "online", confirmed_at: "2026-12-16T10:00:00Z", emailed_at: null },
        { abstract_id: "c", decision: "reject", confirmed_at: "2026-12-16T10:00:00Z", emailed_at: "2026-12-17T10:00:00Z" }],
       [{ abstract_id: "b", environment: "production", doi: "10.5281/zenodo.42" }],
+      [{ abstract_id: "b", attendance: "not_attending", publication_consent: true, original_decision: "poster", responded_at: "2027-01-10T12:00:00Z" }],
     );
     const sum = wb.getWorksheet("Abstracts")!;
     const head = (sum.getRow(1).values as any[]).slice(1);
     const col = (name: string) => head.indexOf(name) + 1;
-    expect(head.slice(-4)).toEqual(["Provisional decision", "Decision status", "Note to authors", "Provisional DOI"]);
+    expect(head.slice(-8, -4)).toEqual(["Provisional decision", "Decision status", "Note to authors", "Provisional DOI"]);
     expect(col("Provisional decision")).toBe(col("Total average") + 1);
     const cells = (r: number) => ["Provisional decision", "Decision status", "Note to authors", "Provisional DOI"].map((n) => sum.getRow(r).getCell(col(n)).value);
     expect(cells(2)).toEqual(["Talk", "Draft", "Well done", ""]);
-    expect(cells(3)).toEqual(["Online", "Confirmed", "", "10.5281/zenodo.42"]);
+    expect(cells(3)).toEqual(["Online poster", "Confirmed", "", "10.5281/zenodo.42"]);
     expect(cells(4)).toEqual(["Rejected", "Emailed", "", ""]);
     expect(cells(5)).toEqual(["", "", "", ""]);
+    expect(sum.getRow(3).getCell(col("Attendance")).value).toBe("Not attending");
+    expect(sum.getRow(3).getCell(col("Publication permission")).value).toBe("CC BY 4.0 permitted");
+    expect(sum.getRow(3).getCell(col("Original accepted format")).value).toBe("Physical poster");
     const ses = wb.getWorksheet("Session averages")!;
     const sh = (ses.getRow(1).values as any[]).slice(1);
-    expect(sh.slice(-4)).toEqual(["Talks", "Online", "Rejected", "Undecided"]);
-    expect((ses.getRow(2).values as any[]).slice(-4)).toEqual([1, 1, 1, 1]);
+    expect(sh.slice(-5)).toEqual(["Talks", "Physical posters", "Online posters", "Rejected", "Undecided"]);
+    expect((ses.getRow(2).values as any[]).slice(-5)).toEqual([1, 0, 1, 1, 1]);
   });
 });

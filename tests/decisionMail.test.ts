@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { averageScores, firstAuthorEmail } from "../supabase/functions/_shared/decisionMail";
+import { ABSTRACT_CONSENT_REQUEST, PHIRO_VSI_URL, acceptanceInstructions, averageScores, decisionEmail, firstAuthorEmail, firstAuthorName } from "../supabase/functions/_shared/decisionMail";
 
 describe("decision email goes to the first author only", () => {
   test("picks the lowest author_order with an email", () => {
@@ -10,6 +10,57 @@ describe("decision email goes to the first author only", () => {
   });
   test("falls back to the submitter", () => {
     expect(firstAuthorEmail([], "s@x.org")).toBe("s@x.org");
+  });
+});
+
+describe("acceptance instructions", () => {
+  test("talks and physical posters without presenters become online posters", () => {
+    expect(acceptanceInstructions("oral")).toContain("become an online poster");
+    expect(acceptanceInstructions("poster")).toContain("become an online poster");
+  });
+  test("online posters explain the discussion PCs", () => {
+    expect(acceptanceInstructions("online")).toContain("PCs");
+  });
+  test("publication permission is abstract-only and the phiRO link is present", () => {
+    expect(ABSTRACT_CONSENT_REQUEST).toContain("abstract only");
+    expect(ABSTRACT_CONSENT_REQUEST).toContain("CC BY 4.0");
+    expect(PHIRO_VSI_URL).toContain("sciencedirect.com/special-issue/");
+  });
+  test("the first author's name is used without changing recipient selection", () => {
+    const authors = [{ name: "Ada Lovelace", email: "ada@example.org", author_order: 1 }];
+    expect(firstAuthorName(authors)).toBe("Ada Lovelace");
+    expect(firstAuthorEmail(authors, "other@example.org")).toBe("ada@example.org");
+  });
+});
+
+describe("complete decision email text", () => {
+  const scores = averageScores([{ score_novelty: 4, score_technical: 5, score_relevance: 4, score_reproducibility: 3, score_fit_session: 4 }]);
+  test.each(["oral", "poster", "online"])("%s acceptance has the response, consent and phiRO material", (kind) => {
+    const mail = decisionEmail(kind, "Example", { session_id: "S1", start_time: "11:00", end_time: "11:12" }, null, [], scores);
+    expect(mail.body).toContain("15 January 2027");
+    expect(mail.body).toContain("https://aiinrt.org/my-abstracts");
+    expect(mail.body).toContain("CC BY 4.0");
+    expect(mail.body).toContain("abstract only");
+    expect(mail.body).toContain(PHIRO_VSI_URL);
+    expect(mail.body).toContain("Overall average: 4.0");
+  });
+  test("physical and online poster wording is distinct", () => {
+    expect(decisionEmail("poster", "Physical", null, null).body).toContain("PHYSICAL POSTER");
+    expect(decisionEmail("online", "Online", null, null).body).toContain("PCs");
+  });
+  test("rejection has feedback but no acceptance material", () => {
+    const body = decisionEmail("reject", "Rejected", null, null, [{ comments_for_authors: "Legacy feedback" }], scores).body;
+    expect(body).toContain("Legacy feedback");
+    expect(body).not.toContain(PHIRO_VSI_URL);
+    expect(body).not.toContain("15 January 2027");
+    expect(body).not.toContain("CC BY 4.0");
+  });
+  test("modern structured feedback is not duplicated by its legacy combined copy", () => {
+    const body = decisionEmail("poster", "Feedback", null, null, [{ feedback_value: "Useful", feedback_improve: "Clarify", feedback_tips: "Share", comments_for_authors: "Useful Clarify Share" }]).body;
+    expect(body).toContain("Where is the value? Useful");
+    expect(body).toContain("What could be done better? Clarify");
+    expect(body).toContain("Tips: Share");
+    expect(body).not.toContain("Comments: Useful Clarify Share");
   });
 });
 
@@ -36,8 +87,11 @@ describe("one merged email per first author", () => {
     expect(m.subject).toContain("2 abstracts");
     expect(m.body).toContain("Body one");
     expect(m.body).toContain("Body two");
+    expect(m.body).toContain("Dear first author,");
   });
-  test("single abstract keeps its own subject", () => {
-    expect(mergeSections([{ abstractId: "1", kind: "online", subject: "s1", body: "B" }]).subject).toBe("s1");
+  test("single abstract keeps its own subject and uses the first author's name", () => {
+    const mail = mergeSections([{ abstractId: "1", kind: "online", subject: "s1", body: "B", firstName: "Ada Lovelace" }]);
+    expect(mail.subject).toBe("s1");
+    expect(mail.body).toContain("Dear Ada Lovelace,");
   });
 });

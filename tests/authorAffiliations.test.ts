@@ -29,8 +29,8 @@ describe("abstract book contents", () => {
   test("grouped by session, oral before online, invited talks last, the book itself left out", () => {
     const c = bookContents([it("10", "online", "S2 B"), it("2", "oral", "S2 B"), it("7", "oral", "S1 A"), it("k1", "invited", null), it("book", "book", null), it("3", "online", "S1 A")]);
     expect(c.map((g) => g.session)).toEqual(["S1 A", "S2 B", "Invited talks"]);
-    expect(c[0].items.map((x) => `${x.tag} ${x.item.slug}`)).toEqual(["Oral 7", "Online 3"]);
-    expect(c[1].items.map((x) => `${x.tag} ${x.item.slug}`)).toEqual(["Oral 2", "Online 10"]);
+    expect(c[0].items.map((x) => `${x.tag} ${x.item.slug}`)).toEqual(["Oral 7", "Online poster 3"]);
+    expect(c[1].items.map((x) => `${x.tag} ${x.item.slug}`)).toEqual(["Oral 2", "Online poster 10"]);
     expect(c[2].items.map((x) => x.tag)).toEqual(["Invited"]);
   });
 });

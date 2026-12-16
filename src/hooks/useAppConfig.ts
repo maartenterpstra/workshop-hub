@@ -5,6 +5,7 @@ export interface AppConfig {
   submission_opens_at: string | null;
   submission_closes_at: string | null;
   review_closes_at: string | null;
+  author_response_closes_at: string | null;
   debug_mode: boolean;
 }
 
@@ -15,7 +16,7 @@ export function useAppConfig() {
   useEffect(() => {
     supabase
       .from("app_config")
-      .select("submission_opens_at, submission_closes_at, review_closes_at, debug_mode")
+      .select("submission_opens_at, submission_closes_at, review_closes_at, author_response_closes_at, debug_mode")
       .maybeSingle()
       .then(({ data }) => {
         setConfig(
@@ -23,6 +24,7 @@ export function useAppConfig() {
             submission_opens_at: null,
             submission_closes_at: null,
             review_closes_at: null,
+            author_response_closes_at: null,
             debug_mode: false,
           }
         );
@@ -52,5 +54,6 @@ export function useAppConfig() {
     opensAt,
     closesAt,
     reviewClosesAt,
+    authorResponseClosesAt: config?.author_response_closes_at ?? null,
   };
 }
