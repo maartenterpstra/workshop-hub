@@ -1,3 +1,6 @@
+# Manuel email correction
+- [x] Corrected and verified the existing sign-in, profile and author email for abstract #87; ownership, author role and presenter status retained. Removed the temporary correction operation. Manuel’s actual sign-in remains untested.
+
 # Homepage decisions delivered
 - [x] Mark decisions completed in the Home timeline and replace the upcoming-decision notice with delivery confirmation and the 15 January response deadline.
 - [x] Desktop/mobile checks confirm delivery notice, response deadline, completed timeline and unchanged programme link; build passes.
