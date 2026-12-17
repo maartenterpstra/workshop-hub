@@ -51,7 +51,7 @@ export async function downloadProgramPdf() {
 
   const slots = await fetchPublicSchedule();
   const published = slots.length > 0;
-  const notice = `${published ? "Final programme, including accepted talks and posters." : programNotice} Consented abstract text and author PDFs appear after 15 January 2027; DOI links become available after 2 April 2027.`;
+  const notice = `${published ? "Published programme, including accepted talks and posters." : programNotice} ${siteConfig.programmeDisclaimer} Consented abstract text and author PDFs appear after 15 January 2027; DOI links become available after 2 April 2027.`;
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const W = 210, H = 297, M = 15;
   let y = M;
@@ -68,7 +68,7 @@ export async function downloadProgramPdf() {
   y += 5;
 
   // notice
-  const noticeLines = doc.setFontSize(9.5).splitTextToSize(notice, W - 2 * M - 8);
+  const noticeLines = doc.setFont("helvetica", "bold").setFontSize(9.5).splitTextToSize(notice, W - 2 * M - 8);
   const nh = noticeLines.length * 4.5 + 5;
   doc.setFillColor(...mutedBg).setDrawColor(...primary).setLineWidth(0.3);
   doc.roundedRect(M, y, W - 2 * M, nh, 2, 2, "FD");

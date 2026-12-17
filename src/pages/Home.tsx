@@ -2,7 +2,7 @@ import NewsletterSignup from "@/components/NewsletterSignup";
 import { Calendar, MapPin, FileText, Archive, ArrowRight, Sparkles, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { siteConfig } from "@/data/siteConfig";
 import DeadlineCountdown from "@/components/DeadlineCountdown";
 import PartnerLogos from "@/components/PartnerLogos";
@@ -243,10 +243,13 @@ const Home = () => {
                       A two-day symposium with talks, discussion and networking
                     </h3>
                     <p className="text-muted-foreground leading-relaxed">
-                      The final agenda is still being shaped, but visitors can expect a programme
-                      built around scientific sessions, keynote talks, and plenty of time for
+                      The full programme is live, with scientific sessions, keynote talks, and plenty of time for
                       conversation and exchange.
                     </p>
+                    <p className="mt-3 text-sm text-muted-foreground">{siteConfig.programmeDisclaimer}</p>
+                    <Button asChild className="mt-4">
+                      <Link to="/program">View the full programme <ArrowRight className="ml-2 h-4 w-4" /></Link>
+                    </Button>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                     {[
@@ -348,7 +351,7 @@ const Home = () => {
                     <Calendar className="h-6 w-6 text-primary group-hover:text-primary-foreground transition-colors" />
                   </div>
                   <CardTitle>Program</CardTitle>
-                  <CardDescription>State of the art scientific presentations</CardDescription>
+                  <CardDescription>The full programme is live — explore talks and posters</CardDescription>
                 </CardHeader>
               </Card>
 

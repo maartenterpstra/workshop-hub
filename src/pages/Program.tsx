@@ -259,7 +259,8 @@ const Program = () => {
         <Alert className="mb-8 border-primary/50 bg-primary/5">
           <AlertCircle className="h-4 w-4 text-primary" />
           <AlertDescription className="text-base">
-            {published ? "Final programme, including accepted talks and both poster formats." : programNotice}{" "}
+            {published ? "Published programme, including accepted talks and both poster formats." : programNotice}{" "}
+            <span className="block mt-2 font-medium">{siteConfig.programmeDisclaimer}</span>
             <span className="block mt-1 text-sm">
               Presented work can be developed into a full paper for the{" "}
               <a href={siteConfig.specialIssueUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">
@@ -309,7 +310,7 @@ const Program = () => {
                 </div>
                 Programme
               </CardTitle>
-              <CardDescription>{published ? "Final programme." : "Provisional — subject to change."}</CardDescription>
+              <CardDescription>{published ? "Published programme — subject to modification until 15 January 2027." : "Provisional — subject to change."}</CardDescription>
             </div>
             <Button onClick={handlePdf} disabled={busy} variant="outline">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}

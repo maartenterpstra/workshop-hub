@@ -1,3 +1,8 @@
+# Programme availability disclaimer and Home announcement
+- [x] Announce the full programme is live on Home with a direct link.
+- [x] Add the presenting-author availability disclaimer until 15 January 2027 to Program, PDF and Word; replace public final labels.
+- [x] Desktop/mobile Home and Program checks, actual PDF download and rendered notice, generated Word notice, 146 tests and build pass. Corrected PDF notice wrapping.
+
 # Programme posters and publication timeline
 - [x] Show 31 talks with presenters, 10 physical posters and 36 online posters per session with full affiliations on Program, PDF and Word.
 - [x] Gate consented abstract text and author PDFs after 15 January; gate DOI links and permanent release after 2 April. A successful public-PDF check awaits the January opening; early access and invalid paths are refused.

@@ -126,6 +126,7 @@ export function renderProgrammeDocument(m: ProgrammeModel, exportedOn: string): 
     para([run("Provisional programme", { bold: true, size: 32 })], { after: 40 }),
     para([run(`${siteConfig.dates} · ${siteConfig.location}`, { color: GREY })], { after: 120 }),
     para([run("Provisional programme: confidential until decisions are sent.", { bold: true, color: ORANGE })], { after: 40 }),
+    para([run(siteConfig.programmeDisclaimer, { bold: true, color: ORANGE, size: 18 })], { after: 60 }),
     para([run(`Exported on ${exportedOn}. ${m.talkCount} talks, ${m.posterCount} physical posters and ${m.onlineCount} online posters. DOIs are reserved numbers and become active only after release; archived files contain abstracts only.`, { color: GREY, size: 18 })], { after: 60 }),
     para([run("Publication timeline: consented abstract text and author PDFs appear after 15 January 2027; public DOI links become available after 2 April 2027.", { color: GREY, size: 18 })], { after: 200 }),
   ];

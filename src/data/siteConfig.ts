@@ -13,6 +13,7 @@ export const siteConfig = {
   abstractSubmissionDeadlineIso: "2026-12-01T12:00:00+01:00",
   abstractDecisionsOn: "around 17 December 2026",
   authorResponseDeadline: "15 January 2027",
+  programmeDisclaimer: "The programme is subject to modification until 15 January 2027, depending on presenting authors' availability.",
   consentedAbstractsOn: "after 15 January 2027",
   doisAvailableOn: "after 2 April 2027",
   registrationOpensOn: "1 October 2026",
