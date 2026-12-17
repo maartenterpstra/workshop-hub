@@ -2,7 +2,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { landingUrl, canRelease } from "../_shared/publication.ts";
 import { awardNominees, nominationScore } from "../_shared/awardNominees.ts";
-import { averageScores, decisionEmail, firstAuthorEmail, firstAuthorName, groupByRecipient, mergeSections } from "../_shared/decisionMail.ts";
+import { averageScores, decisionEmail, decisionRecipients, firstAuthorEmail, firstAuthorName, groupByRecipient, mergeSections, pendingRecipients } from "../_shared/decisionMail.ts";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { groupRecipients, remainingBudget, sentLast24h } from "../_shared/emailBudget.ts";
 
 const FROM_ADDRESS = "AIinRT2027 <abstracts@aiinrt.org>";
@@ -37,9 +38,14 @@ Deno.serve(async (req) => {
     const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
     if (!LOVABLE_API_KEY || !RESEND_API_KEY) throw new Error("Email service is not configured.");
 
+    const url = Deno.env.get("SUPABASE_URL")!;
+    // The hourly catch-up job signs in with the scheduling secret and may only send pending decision emails.
+    if (authenticateCronRequest(req) === null) {
+      const service = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      return await sendDecisions(service, null, { catchUp: true }, LOVABLE_API_KEY, RESEND_API_KEY);
+    }
     const auth = req.headers.get("Authorization");
     if (!auth?.startsWith("Bearer ")) return json({ error: "Unauthorized." }, 401);
-    const url = Deno.env.get("SUPABASE_URL")!;
     const caller = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } });
     const { data: claims, error: cErr } = await caller.auth.getClaims(auth.replace("Bearer ", ""));
     if (cErr || !claims?.claims) return json({ error: "Unauthorized." }, 401);
@@ -119,113 +125,197 @@ Deno.serve(async (req) => {
 
 // ---------- SOC decision emails ----------
 const STATUS: Record<string, string> = { oral: "accepted_oral", poster: "accepted_poster", online: "accepted_online", reject: "rejected", };
+const lower = (e?: string | null) => (e ?? "").trim().toLowerCase();
+const sameName = (a: unknown, b: unknown) => String(a ?? "").trim().toLowerCase().split(/\s+/).sort().join(" ") === String(b ?? "").trim().toLowerCase().split(/\s+/).sort().join(" ");
 
-async function sendDecisions(admin: any, uid: string, b: any, lovKey: string, resendKey: string) {
+async function pagedRows(build: (from: number, to: number) => any): Promise<any[]> {
+  const rows: any[] = [];
+  for (let offset = 0; ; ) {
+    const { data, error } = await build(offset, offset + 499);
+    if (error) throw error;
+    if (!data?.length) break;
+    rows.push(...data);
+    offset += data.length;
+  }
+  return rows;
+}
+
+/** Delivery result in Resend for decision emails already sent (admin check). */
+async function deliveryReport(admin: any, lovKey: string, resendKey: string) {
+  const logs = await pagedRows((f, t) => admin.from("email_log").select("id, recipient_email, sent_at").eq("kind", "decision").eq("status", "sent").order("id").range(f, t));
+  if (!logs.length) return json({ checked: 0, byEvent: {}, problems: [], complete: true });
+  const wanted = new Set(logs.map((l) => lower(l.recipient_email)));
+  const oldest = Math.min(...logs.map((l) => Date.parse(l.sent_at))) - 3600_000;
+  const byEvent: Record<string, number> = {};
+  const problems: { to: string; event: string; subject: string; sent: string }[] = [];
+  const seen = new Set<string>();
+  let after: string | null = null, complete = false;
+  for (let page = 0; page < 25 && !complete; page++) {
+    const r = await fetch(`${GATEWAY_URL}/emails?limit=100${after ? `&after=${after}` : ""}`, { headers: { Authorization: `Bearer ${lovKey}`, "X-Connection-Api-Key": resendKey } });
+    if (!r.ok) return json({ error: "Provider request failed", status: r.status, details: (await r.text()).slice(0, 300) }, r.status);
+    const body = await r.json();
+    const data: any[] = body?.data ?? [];
+    for (const e of data) {
+      if (Date.parse(String(e.created_at).replace(" ", "T")) < oldest) { complete = true; continue; }
+      const to = lower(e.to?.[0]);
+      if (!String(e.from ?? "").includes("abstracts@aiinrt.org") || !wanted.has(to) || !/^AIinRT2027: (your abstract|decision)/.test(String(e.subject ?? ""))) continue;
+      seen.add(to);
+      const ev = String(e.last_event ?? "unknown");
+      byEvent[ev] = (byEvent[ev] ?? 0) + 1;
+      if (!["delivered", "opened", "clicked"].includes(ev)) problems.push({ to, event: ev, subject: String(e.subject), sent: String(e.created_at) });
+    }
+    if (!body?.has_more || !data.length) complete = true;
+    after = data[data.length - 1]?.id ?? null;
+    await new Promise((res) => setTimeout(res, 550));
+  }
+  return json({ checked: seen.size, expected: wanted.size, byEvent, problems, notFound: [...wanted].filter((w) => !seen.has(w)), complete });
+}
+
+async function sendDecisions(admin: any, uid: string | null, b: any, lovKey: string, resendKey: string) {
+  if (uid && b.delivery === true) return await deliveryReport(admin, lovKey, resendKey);
   const dryRun = b.dryRun === true;
+  const statusOnly = b.status === true;
   const { data: cfg, error: cfgError } = await admin.from("app_config").select("review_closes_at").eq("id", true).single();
   if (cfgError) throw cfgError;
   const canSend = canRelease(cfg?.review_closes_at, Date.now(), true, true);
-  if (!dryRun && !canSend) return json({ error: "Decision emails can only be sent after 15 December 2026, 12:00 Amsterdam time." }, 400);
+  if (!dryRun && !statusOnly && !canSend) return json({ error: "Decision emails can only be sent after 15 December 2026, 12:00 Amsterdam time." }, 400);
   const resend = b.resend === true;
   const only = typeof b.abstractId === "string" && /^[0-9a-f-]{36}$/i.test(b.abstractId) ? b.abstractId : null;
   if (resend && !only) return json({ error: "Resending requires one abstract." }, 400);
 
-  // Rank against every confirmed talk, including already-emailed ones and single-abstract resends.
-  const allDecisions: any[] = [];
-  for (let offset = 0; ; ) {
-    const { data, error } = await admin.from("abstract_decisions")
-      .select("abstract_id, decision, note, emailed_at, decided_by, confirmed_by, abstract:abstracts(id, title, status, submitted_by, topic_id, topic:topics!abstracts_topic_id_fkey(name), authors:abstract_authors(name, email, author_order))")
-      .not("confirmed_at", "is", null).order("abstract_id").range(offset, offset + 499);
-    if (error) throw error;
-    if (!data?.length) break;
-    allDecisions.push(...data);
-    offset += data.length;
+  const allDecisions = await pagedRows((f, t) => admin.from("abstract_decisions")
+    .select("abstract_id, decision, note, emailed_at, decided_by, confirmed_by, abstract:abstracts(id, abstract_number, title, status, submitted_by, topic_id, topic:topics!abstracts_topic_id_fkey(name), authors:abstract_authors(name, email, author_order, is_presenting))")
+    .not("confirmed_at", "is", null).order("abstract_id").range(f, t));
+
+  // Who already has a successful decision email, per abstract.
+  const sentTo = new Map<string, Set<string>>();
+  for (const l of await pagedRows((f, t) => admin.from("email_log").select("id, abstract_id, recipient_email").eq("kind", "decision").eq("status", "sent").order("id").range(f, t))) {
+    if (!l.abstract_id) continue;
+    if (!sentTo.has(l.abstract_id)) sentTo.set(l.abstract_id, new Set());
+    sentTo.get(l.abstract_id)!.add(lower(l.recipient_email));
   }
+  const accountEmail = new Map<string, string>();
+  for (let page = 1; ; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    for (const u of data?.users ?? []) if (u.email) accountEmail.set(u.id, u.email);
+    if ((data?.users ?? []).length < 1000) break;
+  }
+  const profileName = new Map<string, string>();
+  for (const p of await pagedRows((f, t) => admin.from("profiles").select("id, full_name").order("id").range(f, t))) if (p.full_name) profileName.set(p.id, p.full_name);
+
+  // One target per abstract and person still waiting for the decision.
+  const targets: any[] = [];
+  let skippedOwn = 0;
+  for (const d of allDecisions) {
+    const a = d.abstract;
+    if (!a || a.status === "withdrawn" || (only && d.abstract_id !== only)) continue;
+    const submitter = accountEmail.get(a.submitted_by);
+    const everyone = decisionRecipients(a.authors ?? [], submitter);
+    const first = firstAuthorEmail(a.authors ?? [], submitter);
+    const done = new Set(sentTo.get(a.id) ?? []);
+    // Emailed before recipients were logged: the first author has it.
+    if (d.emailed_at && !done.size && first) done.add(first);
+    const to = resend ? everyone : pendingRecipients(everyone, done);
+    if (!to.length) continue;
+    // Nobody may accept their own work: skip if the caller, the decider or the confirmer is an author.
+    const uids = [uid, d.decided_by, d.confirmed_by].filter(Boolean);
+    if (uids.length) {
+      const { data: own } = await admin.rpc("is_own_abstract_any", { _abstract_id: a.id, _uids: uids });
+      if (own === true) { skippedOwn++; continue; }
+    }
+    for (const address of to) {
+      const author = (a.authors ?? []).find((x: any) => lower(x.email) === address && x.name?.trim());
+      const name = author?.name?.trim() ?? (lower(submitter) === address ? profileName.get(a.submitted_by) : undefined) ?? (address === first ? firstAuthorName(a.authors ?? []) : "author");
+      targets.push({ d, a, to: address, name: String(name).replace(/[\r\n]+/g, " ").slice(0, 200), copy: address === first ? false : sameName(name, firstAuthorName(a.authors ?? [])) ? "self" : true });
+    }
+  }
+  const pending = groupByRecipient(targets).map((g) => ({ to: g.to, abstracts: g.items.map((it) => it.a.abstract_number).sort((x: number, y: number) => x - y) }));
+
+  if (statusOnly) {
+    const { data: lastFailed } = await admin.from("email_log").select("sent_at, error").eq("kind", "decision").eq("status", "failed").order("sent_at", { ascending: false }).limit(1);
+    const { data: lastSent } = await admin.from("email_log").select("sent_at").eq("kind", "decision").eq("status", "sent").order("sent_at", { ascending: false }).limit(1);
+    return json({ emails: pending.length, abstracts: new Set(targets.map((t) => t.a.id)).size, pending, skippedOwn, lastFailed: lastFailed?.[0] ?? null, lastSentAt: lastSent?.[0]?.sent_at ?? null });
+  }
+  if (b.catchUp === true && !pending.length) return json({ sent: 0, failed: 0, skipped: 0, pending: 0 });
+
+  // Rank against every confirmed talk, including already-emailed ones and single-abstract resends.
   const reviewMap = new Map<string, any[]>();
   for (const d of allDecisions) {
     if (!d.abstract || d.abstract.status === "withdrawn") continue;
-    const reviews: any[] = [];
-    for (let offset = 0; ; ) {
-      const { data, error } = await admin.from("review_assignments")
-        .select("id, reviews(score_novelty, score_technical, score_methods, score_reproducibility, score_relevance, score_fit_session, feedback_value, feedback_improve, feedback_tips, comments_for_authors, submitted_at)")
-        .eq("abstract_id", d.abstract_id).neq("status", "declined_coi").order("id").range(offset, offset + 499);
-      if (error) throw error;
-      if (!data?.length) break;
-      reviews.push(...data.flatMap((x: any) => x.reviews == null ? [] : Array.isArray(x.reviews) ? x.reviews : [x.reviews]));
-      offset += data.length;
-    }
-    reviewMap.set(d.abstract_id, reviews);
+    const rows = await pagedRows((f, t) => admin.from("review_assignments")
+      .select("id, reviews(score_novelty, score_technical, score_methods, score_reproducibility, score_relevance, score_fit_session, feedback_value, feedback_improve, feedback_tips, comments_for_authors, submitted_at)")
+      .eq("abstract_id", d.abstract_id).neq("status", "declined_coi").order("id").range(f, t));
+    reviewMap.set(d.abstract_id, rows.flatMap((x: any) => x.reviews == null ? [] : Array.isArray(x.reviews) ? x.reviews : [x.reviews]));
   }
   const nominees = awardNominees(allDecisions.filter((d) => d.abstract && d.abstract_id !== "00000000-0000-4000-a000-000000000001").map((d) => ({
     id: d.abstract_id, session: d.abstract.topic_id, score: nominationScore(reviewMap.get(d.abstract_id) ?? []),
     decision: d.decision, status: d.abstract.status,
   })));
-  const decs = allDecisions.filter((d) => (!only || d.abstract_id === only) && (resend || !d.emailed_at));
   const { data: slots } = await admin.from("schedule_slots").select("*");
   const slotMap = new Map((slots ?? []).map((s: any) => [s.abstract_id, s]));
 
-  const items: any[] = [];
-  let skippedOwn = 0;
-  for (const d of (decs ?? []) as any[]) {
-    const a = d.abstract;
-    if (!a || a.status === "withdrawn") continue;
-    // Nobody may accept their own work: skip if the caller, the decider or the confirmer is an author.
-    const { data: own } = await admin.rpc("is_own_abstract_any", { _abstract_id: a.id, _uids: [uid, d.decided_by, d.confirmed_by].filter(Boolean) });
-    if (own === true) { skippedOwn++; continue; }
-    const slot = slotMap.get(d.abstract_id) as any;
-    const kind = d.decision;
-    const { data: sub } = await admin.auth.admin.getUserById(a.submitted_by);
-    // Only the first author gets the decision email, to stay within the daily email budget.
-    const first = firstAuthorEmail(a.authors ?? [], sub?.user?.email);
-    const groups = first ? [[first]] : [];
+  const mailFor = new Map<string, { subject: string; body: string }>();
+  for (const t of targets) {
+    if (mailFor.has(t.a.id)) continue;
+    const { d, a } = t;
     const revs = reviewMap.get(a.id) ?? [];
-    const scores = averageScores(revs);
     const feedback = revs.filter((r: any) => r.feedback_value?.trim() || r.feedback_improve?.trim() || r.feedback_tips?.trim() || r.comments_for_authors?.trim())
       .sort((x: any, y: any) => String(x.submitted_at).localeCompare(String(y.submitted_at)));
-    const mail = decisionEmail(kind, String(a.title).replace(/[\r\n]+/g, " "), slot, d.note, feedback, scores, nominees.has(a.id) ? { ...nominees.get(a.id)!, session: a.topic?.name ?? "your session" } : undefined);
-    const firstName = firstAuthorName(a.authors ?? []);
-    if (["oral", "poster", "online"].includes(kind)) {
+    const mail = decisionEmail(d.decision, String(a.title).replace(/[\r\n]+/g, " "), slotMap.get(d.abstract_id), d.note, feedback, averageScores(revs), nominees.has(a.id) ? { ...nominees.get(a.id)!, session: a.topic?.name ?? "your session" } : undefined);
+    if (["oral", "poster", "online"].includes(d.decision)) {
       const { data: publication } = await admin.from("abstract_publications").select("doi,slug,status").eq("abstract_id", a.id).eq("environment", "production").maybeSingle();
       if (publication?.doi) mail.body += `\n\n${publication.status === "published" ? "Publication DOI" : "Reserved DOI (not yet publicly registered)"}: ${publication.doi}`;
       if (publication?.status === "published") mail.body += `\nPublished abstract: ${landingUrl(publication.slug)}`;
     }
-    items.push({ d, a, kind, slot, groups, recipients: groups.flat(), firstName, mail });
+    mailFor.set(a.id, mail);
   }
-
-  const mails = groupByRecipient(items.filter((it) => it.recipients.length).map((it) => ({ ...it, to: it.recipients[0] as string })))
-    .map((g) => ({ ...g, mail: mergeSections(g.items.map((it) => ({ abstractId: it.a.id, kind: it.kind, firstName: it.firstName, ...it.mail }))) }));
+  const items = targets.map((t) => ({ ...t, kind: t.d.decision, mail: mailFor.get(t.a.id)! }));
+  const mails = groupByRecipient(items)
+    .map((g) => ({ ...g, mail: mergeSections(g.items.map((it) => ({ abstractId: it.a.id, kind: it.kind, firstName: it.name, copy: it.copy, ...it.mail }))) }));
+  const abstractCount = new Set(items.map((it) => it.a.id)).size;
 
   if (dryRun) {
     const byKind: Record<string, number> = {};
     const samples: Record<string, { subject: string; body: string }> = {};
     for (const g of mails) {
       for (const it of g.items) byKind[it.kind] = (byKind[it.kind] ?? 0) + 1;
-      const key = g.items.length > 1 ? "merged" : g.items[0].kind;
+      const key = g.items.length > 1 ? "merged" : g.items[0].copy ? `copy of ${g.items[0].kind}` : g.items[0].kind;
       samples[key] ??= g.mail;
     }
-    return json({ canSend, skippedOwn, abstracts: items.length, recipients: mails.length, emails: mails.length, merged: mails.filter((g) => g.items.length > 1).length, remaining: remainingBudget(await sentLast24h(admin), "bulk"), byKind, samples, nominees: items.filter((it) => nominees.has(it.a.id)).map((it) => ({ abstractId: it.a.id, title: it.a.title, session: it.a.topic?.name, tied: nominees.get(it.a.id)!.tied, subject: it.mail.subject, body: it.mail.body })) });
+    const shown = new Set<string>();
+    return json({ canSend, skippedOwn, abstracts: abstractCount, recipients: mails.length, emails: mails.length, merged: mails.filter((g) => g.items.length > 1).length, remaining: remainingBudget(await sentLast24h(admin), "bulk"), byKind, samples, pending, nominees: items.filter((it) => nominees.has(it.a.id) && !shown.has(it.a.id) && shown.add(it.a.id)).map((it) => ({ abstractId: it.a.id, title: it.a.title, session: it.a.topic?.name, tied: nominees.get(it.a.id)!.tied, subject: it.mail.subject, body: it.mail.body })) });
   }
 
-  let sent = 0, failed = 0, skipped = 0;
+  let sent = 0, failed = 0, skipped = 0, quota = false;
   let budget = remainingBudget(await sentLast24h(admin), "bulk");
   for (const g of mails) {
-    if (budget < 1) { skipped += g.items.length; continue; }
-    budget--;
+    if (budget < 1 || quota) { skipped++; continue; }
     const r = await fetch(`${GATEWAY_URL}/emails`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${lovKey}`, "X-Connection-Api-Key": resendKey },
       body: JSON.stringify({ from: FROM_ADDRESS, to: [g.to], subject: g.mail.subject, html: html(g.mail.body) }),
     });
     const err = r.ok ? null : `[${r.status}] ${(await r.text()).slice(0, 300)}`;
-    if (r.ok) sent++; else failed++;
+    if (r.status === 429) {
+      // The email service refused for quota reasons: keep everything pending and try again later.
+      quota = true; skipped++;
+      console.error("Decision email refused for quota:", err);
+      await admin.from("email_log").insert({ sent_by: uid, abstract_id: null, recipient_email: g.to, subject: g.mail.subject, kind: "decision", status: "failed", error: err });
+      continue;
+    }
+    budget--;
+    if (r.ok) sent++; else { failed++; console.error("Decision email failed:", err); }
     for (const it of g.items) {
       await admin.from("email_log").insert({ sent_by: uid, abstract_id: it.a.id, recipient_email: g.to, subject: g.mail.subject, kind: "decision", status: r.ok ? "sent" : "failed", error: err });
-      if (r.ok) {
-        await admin.from("abstract_decisions").update({ emailed_at: new Date().toISOString() }).eq("abstract_id", it.a.id);
-        await admin.from("abstracts").update({ status: STATUS[it.d.decision] }).eq("id", it.a.id);
+      if (r.ok && !it.d.emailed_at) {
+        it.d.emailed_at = new Date().toISOString();
+        await admin.from("abstract_decisions").update({ emailed_at: it.d.emailed_at }).eq("abstract_id", it.a.id);
+        const { error: sErr } = await admin.from("abstracts").update({ status: STATUS[it.d.decision] }).eq("id", it.a.id);
+        if (sErr) console.error("Status update failed:", it.a.id, sErr.message);
       }
     }
     await new Promise((res) => setTimeout(res, 600));
   }
-  return json({ sent, failed, skipped, skippedOwn, remaining: budget, abstracts: items.length, emails: mails.length });
+  return json({ sent, failed, skipped, quota, skippedOwn, remaining: budget, abstracts: abstractCount, emails: mails.length });
 }

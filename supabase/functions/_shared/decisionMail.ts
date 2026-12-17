@@ -1,4 +1,4 @@
-// Helpers for SOC decision emails: one email per abstract, first author only.
+// Helpers for SOC decision emails: first author, submitter and presenting author each get the decision once.
 
 const VALID = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -13,6 +13,22 @@ export function firstAuthorEmail(
     .sort((a, b) => (a.author_order ?? 1e9) - (b.author_order ?? 1e9))[0];
   if (first?.email) return first.email.trim().toLowerCase();
   return submitterEmail && ok(submitterEmail) ? submitterEmail.trim().toLowerCase() : null;
+}
+
+/** Everyone who must receive the decision: first author, submitter account and presenting authors (lowercase, no duplicates). */
+export function decisionRecipients(
+  authors: { email?: string | null; author_order?: number | null; is_presenting?: boolean | null }[],
+  submitterEmail?: string | null,
+): string[] {
+  const clean = (e?: string | null) => (e && VALID.test(e.trim()) ? e.trim().toLowerCase() : null);
+  const list = [firstAuthorEmail(authors, submitterEmail), clean(submitterEmail), ...authors.filter((a) => a.is_presenting).map((a) => clean(a.email))];
+  return [...new Set(list.filter((e): e is string => !!e))];
+}
+
+/** Recipients who have no successful decision email on record for this abstract. */
+export function pendingRecipients(recipients: string[], alreadySent: Iterable<string>): string[] {
+  const done = new Set([...alreadySent].map((e) => e.trim().toLowerCase()));
+  return recipients.filter((e) => !done.has(e.trim().toLowerCase()));
 }
 
 export function firstAuthorName(authors: { name?: string | null; email?: string | null; author_order?: number | null }[]): string {
@@ -108,7 +124,7 @@ export function decisionEmail(kind: string, title: string, slot: any, note: stri
   return { subject, body };
 }
 
-export interface MailSection { abstractId: string; kind: string; subject: string; body: string; firstName?: string }
+export interface MailSection { abstractId: string; kind: string; subject: string; body: string; firstName?: string; copy?: boolean | "self" }
 
 /** One merged email per recipient (case-insensitive), keeping input order. */
 export function groupByRecipient<T extends { to: string }>(items: T[]): { to: string; items: T[] }[] {
@@ -125,9 +141,15 @@ export function groupByRecipient<T extends { to: string }>(items: T[]): { to: st
 export function mergeSections(sections: MailSection[]): { subject: string; body: string } {
   const sign = `\n\nKind regards,\nThe AIinRT2027 Scientific Organizing Committee`;
   const salutation = `Dear ${sections[0]?.firstName || "first author"},`;
-  if (sections.length === 1) return { subject: sections[0].subject, body: `${salutation}\n\n${sections[0].body}${sign}` };
+  const COPY = "You receive this decision as the submitter or presenting author of this abstract. The same message was sent to the first author.\n\n";
+  const SELF = "This is a copy for the address of your account. The same message was sent to the address listed on the abstract.\n\n";
+  const text = (s: MailSection) => (s.copy === "self" ? SELF : s.copy ? COPY : "") + s.body;
+  if (sections.length === 1) return { subject: sections[0].subject, body: `${salutation}\n\n${text(sections[0])}${sign}` };
   const accepted = sections.some((s) => s.kind === "oral" || s.kind === "poster" || s.kind === "online");
   const subject = `AIinRT2027: decisions on your ${sections.length} abstracts${accepted ? " (including an acceptance)" : ""}`;
-  const parts = sections.map((s, i) => `=== Abstract ${i + 1} of ${sections.length} ===\n\n${s.body}`);
-  return { subject, body: `${salutation}\n\nYou are the first author of ${sections.length} abstracts submitted to AIinRT2027. The decisions and anonymous reviewer feedback for each are below.\n\n${parts.join("\n\n")}${sign}` };
+  const parts = sections.map((s, i) => `=== Abstract ${i + 1} of ${sections.length} ===\n\n${text(s)}`);
+  const intro = sections.some((s) => s.copy)
+    ? `This email covers ${sections.length} abstracts submitted to AIinRT2027 that you submitted, present or first-authored.`
+    : `You are the first author of ${sections.length} abstracts submitted to AIinRT2027.`;
+  return { subject, body: `${salutation}\n\n${intro} The decisions and anonymous reviewer feedback for each are below.\n\n${parts.join("\n\n")}${sign}` };
 }

@@ -386,6 +386,13 @@
       "when": 1797456958172,
       "tag": "0054_former_reviewers_lose_drafts_and_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797516525455,
+      "tag": "0055_allow_accepted_physical_posters",
+      "breakpoints": true
     }
   ]
 }

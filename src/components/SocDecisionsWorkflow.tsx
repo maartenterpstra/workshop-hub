@@ -99,6 +99,14 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
     setResponses(new Map((r ?? []).map((x: any) => [x.abstract_id, x as DecisionResponse])));
   }, []);
   useEffect(() => { load(); }, [load]);
+  // Decision emails still waiting (unsent decisions and copies for submitters/presenters), from the same rule the sender uses.
+  const [mailStatus, setMailStatus] = useState<{ emails: number; abstracts: number; pending: { to: string; abstracts: number[] }[]; lastFailed: { sent_at: string; error: string | null } | null; lastSentAt: string | null } | null>(null);
+  const loadMailStatus = useCallback(async () => {
+    if (!isAdmin) return;
+    const { data, error } = await supabase.functions.invoke("send-author-email", { body: { mode: "decision", status: true } });
+    if (!error && data) setMailStatus(data);
+  }, [isAdmin]);
+  useEffect(() => { loadMailStatus(); }, [loadMailStatus]);
 
   const nominees = useMemo(() => awardNominees(active.map((a) => ({
     id: a.id, session: sessionOf(a), score: a.avgScore,
@@ -201,7 +209,7 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
     setBusy(false);
     if (error) return toast.error(await errText(error));
     if (dryRun) setPreview(data);
-    else { setPreview(null); toast.success(`Sent ${data.sent} emails${data.failed ? `, ${data.failed} failed` : ""}${data.skipped ? `. ${data.skipped} abstracts held back by the daily limit — send again tomorrow` : ""}.`); load(); }
+    else { setPreview(null); toast.success(`Sent ${data.sent} emails${data.failed ? `, ${data.failed} failed` : ""}${data.skipped ? `. ${data.skipped} abstracts held back by the daily limit — they are sent automatically within the hour once the limit allows` : ""}.`); load(); loadMailStatus(); }
   };
 
   const talkCounts = useMemo(() => countTalks(slots), [slots]);
@@ -408,11 +416,28 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
 
           <TabsContent value="emails" className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Only the first author gets the decision, average scores and anonymous feedback, merged into one email across their abstracts. Every acceptance includes the 15 January response request, abstract-only CC BY 4.0 permission and the phiRO VSI invitation. Save the talk schedule first.
+              The first author, the submitter and the presenting author each get the decision, average scores and anonymous feedback once, merged into one email across their abstracts. Every acceptance includes the 15 January response request, abstract-only CC BY 4.0 permission and the phiRO VSI invitation. Save the talk schedule first.
               {" "}{unsent} abstract{unsent === 1 ? "" : "s"} not yet emailed.
             </p>
+            {isAdmin && mailStatus && (
+              <div className="rounded-md border p-3 text-sm" data-testid="decision-mail-status">
+                <p className="font-medium">
+                  {mailStatus.emails === 0 ? "No decision emails are waiting." : `${mailStatus.emails} decision email${mailStatus.emails === 1 ? "" : "s"} waiting, for ${mailStatus.abstracts} abstract${mailStatus.abstracts === 1 ? "" : "s"}.`}
+                </p>
+                {mailStatus.emails > 0 && <p className="text-muted-foreground">They are sent automatically every hour as soon as the email quota allows; nobody receives the same decision twice.</p>}
+                {mailStatus.pending.length > 0 && (
+                  <ul className="mt-2 max-h-40 overflow-auto text-xs text-muted-foreground">
+                    {mailStatus.pending.map((p) => <li key={p.to}>{p.to} — abstract{p.abstracts.length === 1 ? "" : "s"} {p.abstracts.map((n) => `#${n}`).join(", ")}</li>)}
+                  </ul>
+                )}
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {mailStatus.lastSentAt ? `Last decision email sent ${new Date(mailStatus.lastSentAt).toLocaleString("en-GB", { timeZone: "Europe/Amsterdam" })}.` : "No decision email sent yet."}
+                  {mailStatus.emails > 0 && mailStatus.lastFailed && (!mailStatus.lastSentAt || mailStatus.lastFailed.sent_at > mailStatus.lastSentAt) ? ` Last attempt ${new Date(mailStatus.lastFailed.sent_at).toLocaleString("en-GB", { timeZone: "Europe/Amsterdam" })} was refused by the email service.` : ""}
+                </p>
+              </div>
+            )}
             {isAdmin ? (
-              <Button onClick={() => runEmails(true)} disabled={busy || unsent === 0}>
+              <Button onClick={() => runEmails(true)} disabled={busy || (unsent === 0 && !mailStatus?.emails)}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}Preview decision emails
               </Button>
             ) : <p className="text-sm">An admin sends the decision emails.</p>}

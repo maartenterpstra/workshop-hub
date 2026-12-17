@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { remainingBudget, groupRecipients } from "../supabase/functions/_shared/emailBudget";
+import { remainingBudget, groupRecipients, countSends } from "../supabase/functions/_shared/emailBudget";
 
 describe("email budget", () => {
   test("bulk sends stop at limit minus reserve (100-15)", () => {
@@ -17,5 +17,8 @@ describe("email budget", () => {
   test("more than 50 addresses are split", () => {
     const many = Array.from({ length: 51 }, (_, i) => `u${i}@x.org`);
     expect(groupRecipients(many).map((g) => g.length)).toEqual([50, 1]);
+  });
+  test("an email covering several abstracts counts once", () => {
+    expect(countSends([{ recipient_email: "a@x.org", subject: "S" }, { recipient_email: "A@x.org", subject: "S" }, { recipient_email: "b@x.org", subject: "S" }])).toBe(2);
   });
 });

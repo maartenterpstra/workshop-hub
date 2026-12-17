@@ -8,11 +8,23 @@ export function remainingBudget(sentLast24h: number, kind: "bulk" | "confirmatio
   return Math.max(0, cap - sentLast24h);
 }
 
-/** Count successful sends in the last 24h. email_log stores one row per send. */
+/** One email = one recipient and subject; an email covering several abstracts has several log rows. */
+export function countSends(rows: { recipient_email?: string | null; subject?: string | null }[]): number {
+  return new Set(rows.map((r) => `${(r.recipient_email ?? "").trim().toLowerCase()}\n${r.subject ?? ""}`)).size;
+}
+
+/** Count successful sends in the last 24h, counting a merged email once. */
 export async function sentLast24h(admin: any): Promise<number> {
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const { count } = await admin.from("email_log").select("id", { count: "exact", head: true }).eq("status", "sent").gte("sent_at", since);
-  return count ?? 0;
+  const rows: any[] = [];
+  for (let offset = 0; ; ) {
+    const { data, error } = await admin.from("email_log").select("id, recipient_email, subject").eq("status", "sent").gte("sent_at", since).order("id").range(offset, offset + 999);
+    if (error) throw error;
+    if (!data?.length) break;
+    rows.push(...data);
+    offset += data.length;
+  }
+  return countSends(rows);
 }
 
 /** Group addresses for one email (deduped, lowercase, max 50 per Resend call). */

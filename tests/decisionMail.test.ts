@@ -127,3 +127,27 @@ describe("Outstanding Presentation Award notification", () => {
     expect(nominated.subject).toBe(decisionEmail("oral", "Nominated title", null, null).subject);
   });
 });
+
+import { decisionRecipients, pendingRecipients } from "../supabase/functions/_shared/decisionMail";
+describe("decision also reaches the submitter and the presenting author", () => {
+  const authors = [
+    { email: "First@x.org", author_order: 1, is_presenting: false },
+    { email: "presenter@x.org", author_order: 2, is_presenting: true },
+    { email: "other@x.org", author_order: 3, is_presenting: false },
+  ];
+  test("first author, submitter and presenter each once; other co-authors not", () => {
+    expect(decisionRecipients(authors, "Submitter@x.org")).toEqual(["first@x.org", "submitter@x.org", "presenter@x.org"]);
+  });
+  test("one person in several roles gets one email", () => {
+    expect(decisionRecipients([{ email: "a@x.org", author_order: 1, is_presenting: true }], "A@x.org")).toEqual(["a@x.org"]);
+  });
+  test("nobody receives the same decision twice", () => {
+    expect(pendingRecipients(["first@x.org", "submitter@x.org"], ["FIRST@x.org "])).toEqual(["submitter@x.org"]);
+    expect(pendingRecipients(["first@x.org"], ["first@x.org"])).toEqual([]);
+  });
+  test("a copy says why it was sent", () => {
+    const mail = mergeSections([{ abstractId: "1", kind: "poster", subject: "s", body: "B", firstName: "Rita", copy: true }]);
+    expect(mail.body).toContain("Dear Rita,");
+    expect(mail.body).toContain("submitter or presenting author");
+  });
+});
