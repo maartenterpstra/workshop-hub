@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link, useNavigate } from "react-router-dom";
 import { siteConfig } from "@/data/siteConfig";
-import DeadlineCountdown from "@/components/DeadlineCountdown";
 import PartnerLogos from "@/components/PartnerLogos";
 import EndorsementLogos from "@/components/EndorsementLogos";
 import utrechtHero from "@/assets/utrecht-hero.jpg";
@@ -15,7 +14,7 @@ const Home = () => {
     { label: "Call for abstracts", date: siteConfig.callForAbstractsOpens },
     { label: "Registration opening", date: siteConfig.registrationOpensOn },
     { label: "Abstract submission deadline", date: siteConfig.abstractSubmissionDeadline },
-    { label: "Abstract decisions communicated", date: siteConfig.abstractDecisionsOn },
+    { label: "Abstract decisions sent to authors", date: "Completed" },
     { label: "Author attendance & publication response", date: siteConfig.authorResponseDeadline },
     { label: "Consented abstracts & author PDFs online", date: siteConfig.consentedAbstractsOn },
     { label: "DOI links available", date: siteConfig.doisAvailableOn },
@@ -112,7 +111,10 @@ const Home = () => {
                 </a>
               </Button>
             </div>
-            <DeadlineCountdown />
+            <div className="mt-6 inline-block rounded-xl border border-white/30 bg-white/10 px-4 py-3 text-sm text-white backdrop-blur-sm">
+              <p className="font-semibold">Abstract decisions have been sent to authors.</p>
+              <p className="mt-1">Accepted authors should confirm attendance and publication permission by {siteConfig.authorResponseDeadline}.</p>
+            </div>
           </div>
         </div>
       </section>

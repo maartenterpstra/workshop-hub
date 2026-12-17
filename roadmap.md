@@ -1,3 +1,7 @@
+# Homepage decisions delivered
+- [x] Mark decisions completed in the Home timeline and replace the upcoming-decision notice with delivery confirmation and the 15 January response deadline.
+- [x] Desktop/mobile checks confirm delivery notice, response deadline, completed timeline and unchanged programme link; build passes.
+
 # Programme availability disclaimer and Home announcement
 - [x] Announce the full programme is live on Home with a direct link.
 - [x] Add the presenting-author availability disclaimer until 15 January 2027 to Program, PDF and Word; replace public final labels.
