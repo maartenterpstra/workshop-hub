@@ -63,10 +63,10 @@
 - [x] Add the confirmed two chairs and affiliations to S1–S6 on the website, PDF and Word programme.
 - [x] All 108 tests pass; desktop/mobile display, Word content and a 31-talk, one-page-per-day PDF verified without timetable changes.
 
-## Decision email catch-up (approved plan, not built yet — paused 17 Dec 2026)
-- [ ] Finish delivery check of the 85 decision emails of 16 Dec in Resend (bounced/suppressed)
-- [ ] Send decisions also to submitter and presenting author when different from the first author
-- [ ] Hourly automatic catch-up: #71 and #83 never emailed; copies for #13, #21/22, #25, #36, #55, #68, #79, #88 (and sign-in addresses for #3, #57–59, #60); stop on Resend quota refusal, never send twice
-- [ ] Show pending decision emails on the Decisions screen
-- [ ] Find why the 10 physical posters kept status "submitted"
-- [ ] Count merged emails once in the daily limit; tests; update AGENTS.md and memory
+## Decision email catch-up (17 Dec 2026)
+- [x] Delivery check: all 85 decision emails of 16 Dec delivered
+- [x] Decisions also go to submitter and presenting author
+- [x] Hourly automatic catch-up (16 emails pending, first possible after 18:27 UTC on 17 Dec)
+- [x] Pending decision emails shown on the Decisions screen
+- [x] Physical posters can be marked accepted; 10 corrected
+- [ ] Confirm after the first run that nothing is pending any more
