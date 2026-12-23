@@ -1,3 +1,7 @@
+# Author order correction — abstract #25
+- [x] Swapped Oscar Acosta and Santiago Osorio-Botero only; transaction verified every other author field unchanged. Oscar remains presenter.
+- [x] Refreshed the unpublished sandbox archive through the existing preparation flow and verified its metadata; browser confirms public programme order. Uploaded PDF is blinded, contains neither name, and was left unchanged. No emails or permanent publication.
+
 # Manuel email correction
 - [x] Corrected and verified the existing sign-in, profile and author email for abstract #87; ownership, author role and presenter status retained. Removed the temporary correction operation. Manuel’s actual sign-in remains untested.
 
