@@ -1,3 +1,4 @@
+import { emailReplyTo } from "../_shared/emailReplyTo.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { landingUrl, canRelease } from "../_shared/publication.ts";
@@ -104,7 +105,7 @@ Deno.serve(async (req) => {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${LOVABLE_API_KEY}`, "X-Connection-Api-Key": RESEND_API_KEY },
         body: JSON.stringify({ from: FROM_ADDRESS, to: j.to, subject: subj, html: html(body.replaceAll("{title}", safeTitle), senderName),
-          ...(senderEmail ? { reply_to: senderEmail } : {}),
+          reply_to: emailReplyTo(senderEmail),
           ...(j.to.some((t) => t.toLowerCase() === OVERSIGHT) ? {} : { bcc: [OVERSIGHT] }) }),
       });
       let error: string | null = null;
@@ -294,7 +295,7 @@ async function sendDecisions(admin: any, uid: string | null, b: any, lovKey: str
     const r = await fetch(`${GATEWAY_URL}/emails`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${lovKey}`, "X-Connection-Api-Key": resendKey },
-      body: JSON.stringify({ from: FROM_ADDRESS, to: [g.to], subject: g.mail.subject, html: html(g.mail.body) }),
+      body: JSON.stringify({ from: FROM_ADDRESS, reply_to: emailReplyTo(), to: [g.to], subject: g.mail.subject, html: html(g.mail.body) }),
     });
     const err = r.ok ? null : `[${r.status}] ${(await r.text()).slice(0, 300)}`;
     if (r.status === 429) {

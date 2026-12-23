@@ -1,3 +1,4 @@
+import { emailReplyTo } from "../_shared/emailReplyTo.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
@@ -39,7 +40,7 @@ Deno.serve(async (req) => {
           "X-Connection-Api-Key": Deno.env.get("RESEND_API_KEY")!,
         },
         body: JSON.stringify({
-          from: FROM_ADDRESS, to: [user.email], subject: "AIinRT2027 – confirm your email to see co-authored abstracts",
+          from: FROM_ADDRESS, reply_to: emailReplyTo(), to: [user.email], subject: "AIinRT2027 – confirm your email to see co-authored abstracts",
           html: `<p>Click the link below (valid 24 hours) to confirm this email address and see the abstracts where you are listed as co-author.</p><p><a href="${link}">Confirm my email</a></p><p>If you did not request this, ignore this email.</p>`,
         }),
       });

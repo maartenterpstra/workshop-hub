@@ -1,3 +1,4 @@
+import { emailReplyTo } from "../_shared/emailReplyTo.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { remainingBudget, sentLast24h } from "../_shared/emailBudget.ts";
@@ -220,7 +221,7 @@ serve(async (req) => {
           "Authorization": `Bearer ${LOVABLE_API_KEY}`,
           "X-Connection-Api-Key": RESEND_API_KEY,
         },
-        body: JSON.stringify({ from: FROM_ADDRESS, to: [email], subject, html }),
+        body: JSON.stringify({ from: FROM_ADDRESS, reply_to: emailReplyTo(), to: [email], subject, html }),
       });
       let errText: string | null = null;
       if (r.ok) {

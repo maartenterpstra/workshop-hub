@@ -1,3 +1,4 @@
+import { emailReplyTo } from "../_shared/emailReplyTo.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
@@ -122,7 +123,7 @@ serve(async (req) => {
 <p style="font-size:12px;color:#6b7280;">Don't want these emails? <a href="${unsub}" style="color:#6b7280;">Unsubscribe</a>.</p>
 </div></body></html>`;
     const sr = await resend("/emails", "POST", {
-      from: FROM_ADDRESS, to: [input.email], subject: "Welcome to the AIinRT newsletter", html,
+      from: FROM_ADDRESS, reply_to: emailReplyTo(), to: [input.email], subject: "Welcome to the AIinRT newsletter", html,
       headers: { "List-Unsubscribe": `<${unsub}>` },
     });
     if (!sr.ok) console.error("Welcome email failed", sr.status, await sr.text());

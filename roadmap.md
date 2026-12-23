@@ -1,3 +1,7 @@
+# Automatic email replies
+- [x] Set Matteo’s UMC mailbox for automatic replies; preserve manual sender overrides and committee CC.
+- [x] Reply-setting tests and the full suite pass; build OK. Deployed all six affected email functions. No emails resent or test email sent; actual inbox receipt remains untested without separate approval.
+
 # Author order correction — abstract #25
 - [x] Swapped Oscar Acosta and Santiago Osorio-Botero only; transaction verified every other author field unchanged. Oscar remains presenter.
 - [x] Refreshed the unpublished sandbox archive through the existing preparation flow and verified its metadata; browser confirms public programme order. Uploaded PDF is blinded, contains neither name, and was left unchanged. No emails or permanent publication.

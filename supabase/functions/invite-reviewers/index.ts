@@ -1,3 +1,4 @@
+import { emailReplyTo } from "../_shared/emailReplyTo.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { remainingBudget, sentLast24h } from "../_shared/emailBudget.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
@@ -89,7 +90,7 @@ Deno.serve(async (req) => {
         const r = await fetch(`${GATEWAY_URL}/emails`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${LOVABLE_API_KEY}`, "X-Connection-Api-Key": RESEND_API_KEY },
-          body: JSON.stringify({ from: FROM_ADDRESS, to: [email], subject: SUBJECT, html: html(names.get(u.id) ?? "", actionLink) }),
+          body: JSON.stringify({ from: FROM_ADDRESS, reply_to: emailReplyTo(), to: [email], subject: SUBJECT, html: html(names.get(u.id) ?? "", actionLink) }),
         });
         if (!r.ok) { error = `[${r.status}] ${(await r.text()).slice(0, 300)}`; console.error("Resend failed for a reviewer", r.status); }
       }
