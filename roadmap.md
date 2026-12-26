@@ -1,3 +1,9 @@
+# Participation reminders (26 Dec 2026)
+- [x] Add admin-previewed, manually confirmed participation reminders for unanswered accepted abstracts; either attendance answer excludes an abstract.
+- [x] Merge recipients across abstracts, suppress duplicate reminders for 24 hours, use the shared email budget and stop on quota refusal without changing decisions.
+- [x] Deployed send-author-email; live status/dry run found 47 emails for 43 unanswered abstracts with 85 sends available. No real reminders sent; no response_reminder log rows created.
+- [x] 167 tests pass, build OK; desktop/phone browser preview and mocked confirmation pass.
+
 # Automatic email replies
 - [x] Set Matteo’s UMC mailbox for automatic replies; preserve manual sender overrides and committee CC.
 - [x] Reply-setting tests and the full suite pass; build OK. Deployed all six affected email functions. No emails resent or test email sent; actual inbox receipt remains untested without separate approval.

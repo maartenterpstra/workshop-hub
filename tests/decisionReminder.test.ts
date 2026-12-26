@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { groupByRecipient } from "../supabase/functions/_shared/decisionMail";
+import { remainingBudget } from "../supabase/functions/_shared/emailBudget";
 import {
   RESPONSE_REMINDER_KIND,
   RESPONSE_REMINDER_SUBJECT,
@@ -62,6 +63,14 @@ describe("participation reminder selection", () => {
     const grouped = groupByRecipient(targets);
     expect(grouped).toHaveLength(3);
     expect(grouped.find((g) => g.to === "first@example.org")?.items.map((i) => i.abstractNumber)).toEqual([12, 13]);
+  });
+});
+
+describe("participation reminder email allowance", () => {
+  test("reminders use the shared bulk allowance and leave the confirmation reserve untouched", () => {
+    expect(remainingBudget(0, "bulk")).toBe(85);
+    expect(remainingBudget(85, "bulk")).toBe(0);
+    expect(remainingBudget(85, "confirmation")).toBe(15);
   });
 });
 
