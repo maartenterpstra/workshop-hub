@@ -2,6 +2,7 @@ import { PresenterPanel } from "@/components/PresenterPanel";
 import { siteConfig } from "@/data/siteConfig";
 import { formatAbstractNumber } from "@/lib/abstractNumber";
 import EditAuthorsDialog from "@/components/EditAuthorsDialog";
+import { groupAuthorLines, isFirstContactAuthor, type CoAuthorLine } from "@/lib/coAuthorList";
 import ReviewFeedback from "@/components/ReviewFeedback";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -45,7 +46,7 @@ interface CoAuthored {
   conclusion: string | null;
   file_path: string | null;
   topic: { name: string } | null;
-  authors: { name: string; email: string | null; author_order: number; is_presenting: boolean }[];
+  authors: CoAuthorLine[];
 }
 
 const openPdf = async (path: string) => {
@@ -147,10 +148,13 @@ const MyAbstracts = () => {
         if (!ids.length || !active) return;
         const { data } = await supabase
           .from("abstracts")
-          .select("id, abstract_number, title, status, background, methods, results, conclusion, file_path, topic:topics!abstracts_topic_id_fkey(name), authors:abstract_authors(name, email, author_order, is_presenting)")
+          .select("id, abstract_number, title, status, background, methods, results, conclusion, file_path, topic:topics!abstracts_topic_id_fkey(name)")
           .in("id", ids)
           .neq("submitted_by", user.id);
-        if (active) setCoAuthored((data ?? []) as CoAuthored[]);
+        // Co-authors get names, order and presenter only; emails and affiliations stay with the submitter.
+        const { data: lines } = await supabase.rpc("get_coauthored_author_lists");
+        const byAbstract = groupAuthorLines((lines ?? []) as (CoAuthorLine & { abstract_id: string })[]);
+        if (active) setCoAuthored(((data ?? []) as unknown as Omit<CoAuthored, "authors">[]).map((a) => ({ ...a, authors: byAbstract[a.id] ?? [] })));
       });
     return () => {
       active = false;
@@ -240,7 +244,7 @@ const MyAbstracts = () => {
               Last saved {formatAmsterdam(new Date(abstract.updated_at))}
             </p>
             <div className="flex flex-wrap gap-2">
-              {abstract.status !== "withdrawn" && <EditAuthorsDialog abstractId={abstract.id} title={abstract.title} />}
+              {abstract.status !== "withdrawn" && submissionOpen && <EditAuthorsDialog abstractId={abstract.id} title={abstract.title} />}
               {submissionOpen && abstract.status === "submitted" && (
                 <>
                   <Button asChild variant="outline" size="sm">
@@ -313,8 +317,7 @@ const MyAbstracts = () => {
               )}
               {decisions[a.id]?.decision === "oral" && responses[a.id]?.attendance !== "not_attending" && <PresenterPanel abstractId={a.id} />}
               {isAcceptedDecision(decisions[a.id]?.decision) && mailboxVerified && (() => {
-                const firstEmail = [...a.authors].filter((au) => au.email).sort((x, y) => x.author_order - y.author_order)[0]?.email;
-                return firstEmail?.toLowerCase() === user?.email?.toLowerCase() ? (
+                return isFirstContactAuthor(a.authors) ? (
                   <DecisionResponsePanel abstractId={a.id} decision={decisions[a.id].decision as AcceptedDecision}
                     response={responses[a.id]} closesAt={authorResponseClosesAt}
                     onSaved={(decision, response) => {

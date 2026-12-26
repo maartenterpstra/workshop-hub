@@ -393,6 +393,13 @@
       "when": 1797516525455,
       "tag": "0055_allow_accepted_physical_posters",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798320934167,
+      "tag": "0056_security_review_access_and_integrity",
+      "breakpoints": true
     }
   ]
 }

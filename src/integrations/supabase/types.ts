@@ -1090,12 +1090,35 @@ export type Database = {
         Args: { _assignment_id: string; _reason?: string }
         Returns: undefined
       }
+      get_coauthored_author_lists: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          abstract_id: string
+          author_order: number
+          has_email: boolean
+          is_presenting: boolean
+          is_self: boolean
+          name: string
+        }[]
+      }
       get_my_review_feedback: {
         Args: { _abstract_id: string }
         Returns: {
           feedback_improve: string
           feedback_tips: string
           feedback_value: string
+        }[]
+      }
+      get_presenter_options: {
+        Args: { _abstract_id: string }
+        Returns: {
+          affiliation: string
+          author_order: number
+          id: string
+          is_presenting: boolean
+          is_substitute: boolean
+          name: string
+          on_behalf_of_name: string
         }[]
       }
       get_public_abstracts: {

@@ -13,7 +13,7 @@ export function PresenterPanel({ abstractId }: { abstractId: string }) {
   const [person, setPerson] = useState({ name: "", affiliation: "", email: "" });
   const [busy, setBusy] = useState(false);
   const load = async () => {
-    const { data } = await supabase.from("abstract_authors").select("id, name, affiliation, is_presenting, is_substitute, on_behalf_of_name, author_order").eq("abstract_id", abstractId).order("author_order");
+    const { data } = await supabase.rpc("get_presenter_options", { _abstract_id: abstractId });
     setAuthors((data ?? []) as Author[]);
   };
   useEffect(() => { load(); }, [abstractId]);
