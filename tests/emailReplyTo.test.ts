@@ -18,7 +18,7 @@ describe("workshop reply destination", () => {
   // Read each real outbound payload, then execute its reply_to expression.
   // This catches an omitted setting on either author-email sending path without sending mail.
   for (const [name, count] of [
-    ["send-author-email", 2], ["send-confirmation-email", 1],
+    ["send-author-email", 3], ["send-confirmation-email", 1],
     ["verify-mailbox", 1], ["newsletter", 1],
     ["notify-reviewers", 1], ["invite-reviewers", 1],
   ] as const) {

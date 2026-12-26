@@ -108,6 +108,22 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
   }, [isAdmin]);
   useEffect(() => { loadMailStatus(); }, [loadMailStatus]);
 
+  type ReminderStatus = {
+    emails: number; abstracts: number; unanswered: number; suppressed: number;
+    pending: { to: string; abstracts: number[] }[];
+    lastFailed: { sent_at: string; error: string | null } | null;
+    lastSentAt: string | null;
+  };
+  const [reminderStatus, setReminderStatus] = useState<ReminderStatus | null>(null);
+  const [reminderPreview, setReminderPreview] = useState<any>(null);
+  const [reminderBusy, setReminderBusy] = useState(false);
+  const loadReminderStatus = useCallback(async () => {
+    if (!isAdmin) return;
+    const { data, error } = await supabase.functions.invoke("send-author-email", { body: { mode: "response-reminder", status: true } });
+    if (!error && data) setReminderStatus(data);
+  }, [isAdmin]);
+  useEffect(() => { loadReminderStatus(); }, [loadReminderStatus]);
+
   const nominees = useMemo(() => awardNominees(active.map((a) => ({
     id: a.id, session: sessionOf(a), score: a.avgScore,
     decision: decisions.get(a.id)?.decision, status: a.status,
@@ -212,6 +228,20 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
     else { setPreview(null); toast.success(`Sent ${data.sent} emails${data.failed ? `, ${data.failed} failed` : ""}${data.skipped ? `. ${data.skipped} abstracts held back by the daily limit — they are sent automatically within the hour once the limit allows` : ""}.`); load(); loadMailStatus(); }
   };
 
+  const runReminders = async (dryRun: boolean) => {
+    setReminderBusy(true);
+    const { data, error } = await supabase.functions.invoke("send-author-email", { body: { mode: "response-reminder", dryRun } });
+    setReminderBusy(false);
+    if (error) return toast.error(await errText(error));
+    if (dryRun) { setReminderPreview(data); return; }
+    setReminderPreview(null);
+    toast.success(data.emails === 0
+      ? "No participation reminders to send."
+      : `Sent ${data.sent} participation reminder${data.sent === 1 ? "" : "s"}${data.failed ? `, ${data.failed} failed` : ""}${data.skipped ? `. ${data.skipped} held back by the daily limit` : ""}.`);
+    load();
+    loadReminderStatus();
+  };
+
   const talkCounts = useMemo(() => countTalks(slots), [slots]);
   const sessions = useMemo(() => sessionsFor(talkCounts), [talkCounts]);
   const problems = timetableProblems(talkCounts);
@@ -254,6 +284,18 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
                 <Badge variant={responseSummary.pending ? "outline" : "secondary"}>{responseSummary.pending} pending</Badge>
                 <span className="text-muted-foreground">Attendance and abstract-only CC BY 4.0 permission · deadline 15 January 2027, 23:59 Amsterdam time</span>
                 {responseSummary.convertedTalks > 0 && <Badge variant="destructive">{responseSummary.convertedTalks} talk{responseSummary.convertedTalks === 1 ? "" : "s"} converted online — retime the programme</Badge>}
+                {isAdmin && responseSummary.pending > 0 && (
+                  <Button size="sm" variant="outline" onClick={() => runReminders(true)} disabled={reminderBusy} data-testid="preview-participation-reminders">
+                    {reminderBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}Preview participation reminders
+                  </Button>
+                )}
+                {isAdmin && reminderStatus && (
+                  <span className="w-full text-xs text-muted-foreground" data-testid="participation-reminder-status">
+                    {reminderStatus.lastSentAt ? `Last reminder sent ${new Date(reminderStatus.lastSentAt).toLocaleString("en-GB", { timeZone: "Europe/Amsterdam" })}.` : "No participation reminder sent yet."}
+                    {reminderStatus.suppressed > 0 ? ` ${reminderStatus.suppressed} recipient${reminderStatus.suppressed === 1 ? "" : "s"} already reminded in the last 24 hours.` : ""}
+                    {reminderStatus.lastFailed && (!reminderStatus.lastSentAt || reminderStatus.lastFailed.sent_at > reminderStatus.lastSentAt) ? ` Last attempt ${new Date(reminderStatus.lastFailed.sent_at).toLocaleString("en-GB", { timeZone: "Europe/Amsterdam" })} was refused by the email service.` : ""}
+                  </span>
+                )}
               </div>
             )}
             {isAdmin && waiting.length > 0 && (
@@ -452,10 +494,51 @@ const SocDecisionsWorkflow = ({ abstracts }: { abstracts: WorkflowAbstract[] }) 
           {responseEdit && isAcceptedDecision(decisions.get(responseEdit)?.decision) && (
             <DecisionResponsePanel abstractId={responseEdit} decision={decisions.get(responseEdit)!.decision as AcceptedDecision}
               response={responses.get(responseEdit)} closesAt={responseClosesAt} allowClosed
-              onSaved={() => { setResponseEdit(null); load(); }} />
+              onSaved={() => { setResponseEdit(null); load(); loadReminderStatus(); }} />
           )}
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={Boolean(reminderPreview)} onOpenChange={(o) => !o && setReminderPreview(null)}>
+        <AlertDialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {reminderPreview?.emails > 0
+                ? `Send ${reminderPreview.emails} participation reminder${reminderPreview.emails === 1 ? "" : "s"} for ${reminderPreview.abstracts} abstract${reminderPreview.abstracts === 1 ? "" : "s"}?`
+                : "No participation reminders to send"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {reminderPreview?.unanswered ?? 0} accepted abstract{(reminderPreview?.unanswered ?? 0) === 1 ? "" : "s"} still have no response. {reminderPreview?.suppressed > 0 ? `${reminderPreview.suppressed} recipient${reminderPreview.suppressed === 1 ? "" : "s"} already reminded in the last 24 hours will be skipped. ` : ""}
+              {reminderPreview?.remaining ?? 0} emails left today. Only unanswered accepted abstracts are included; a response of either “attending” or “not attending” stops reminders.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-3">
+            {reminderPreview?.pending?.length > 0 && (
+              <div className="rounded-md border border-border p-3 text-sm">
+                <h3 className="font-semibold">Recipients</h3>
+                <ul className="mt-2 max-h-40 overflow-auto text-xs text-muted-foreground">
+                  {reminderPreview.pending.map((p: { to: string; abstracts: number[] }) => (
+                    <li key={p.to}>{p.to} — abstract{p.abstracts.length === 1 ? "" : "s"} {p.abstracts.map((n) => `#${n}`).join(", ")}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {reminderPreview?.sample && (
+              <div className="rounded-md border border-border p-3 text-sm" data-testid="participation-reminder-sample">
+                <div className="font-semibold">{reminderPreview.sample.subject}</div>
+                <pre className="mt-2 whitespace-pre-wrap font-sans text-muted-foreground">{reminderPreview.sample.body}</pre>
+              </div>
+            )}
+            {!reminderPreview?.sample && <p className="text-sm text-muted-foreground">Everyone eligible has already received a reminder in the last 24 hours, or no eligible abstract is waiting.</p>}
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Close</AlertDialogCancel>
+            <AlertDialogAction disabled={reminderBusy || !reminderPreview?.canSend || (reminderPreview?.remaining ?? 0) < 1} onClick={() => runReminders(false)}>
+              <Send className="h-4 w-4" />Confirm and send
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={Boolean(preview)} onOpenChange={(o) => !o && setPreview(null)}>
         <AlertDialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">

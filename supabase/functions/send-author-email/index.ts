@@ -4,6 +4,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { landingUrl, canRelease } from "../_shared/publication.ts";
 import { awardNominees, nominationScore } from "../_shared/awardNominees.ts";
 import { averageScores, decisionEmail, decisionRecipients, firstAuthorEmail, firstAuthorName, groupByRecipient, mergeSections, pendingRecipients } from "../_shared/decisionMail.ts";
+import { RESPONSE_REMINDER_KIND, recentReminderRecipients, responseReminderEmail, unansweredReminderTargets } from "../_shared/decisionReminder.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { groupRecipients, remainingBudget, sentLast24h } from "../_shared/emailBudget.ts";
 
@@ -58,6 +59,7 @@ Deno.serve(async (req) => {
 
     let b: any;
     try { b = await req.json(); } catch { return json({ error: "Invalid JSON body." }, 400); }
+    if (b?.mode === "response-reminder") return await sendResponseReminders(admin, uid, b, LOVABLE_API_KEY, RESEND_API_KEY);
     if (b?.mode === "decision") return await sendDecisions(admin, uid, b, LOVABLE_API_KEY, RESEND_API_KEY);
     const subject = typeof b.subject === "string" ? b.subject.replace(/[\r\n]+/g, " ").trim() : "";
     const body = typeof b.body === "string" ? b.body.trim() : "";
@@ -170,6 +172,128 @@ async function deliveryReport(admin: any, lovKey: string, resendKey: string) {
     await new Promise((res) => setTimeout(res, 550));
   }
   return json({ checked: seen.size, expected: wanted.size, byEvent, problems, notFound: [...wanted].filter((w) => !seen.has(w)), complete });
+}
+
+/** Admin-only participation reminders for accepted abstracts with no response. */
+async function sendResponseReminders(admin: any, uid: string, b: any, lovKey: string, resendKey: string) {
+  const dryRun = b.dryRun === true;
+  const statusOnly = b.status === true;
+  const decisions = await pagedRows((f, t) => admin.from("abstract_decisions")
+    .select("abstract_id, decision, confirmed_at, emailed_at, abstract:abstracts(id, abstract_number, title, status, submitted_by, authors:abstract_authors(name, email, author_order, is_presenting))")
+    .not("confirmed_at", "is", null).not("emailed_at", "is", null)
+    .in("decision", ["oral", "poster", "online"]).order("abstract_id").range(f, t));
+  const responses = await pagedRows((f, t) => admin.from("abstract_decision_responses")
+    .select("abstract_id, attendance").order("abstract_id").range(f, t));
+  const responseByAbstract = new Map<string, { attendance: "attending" | "not_attending" }>(
+    (responses ?? []).map((r: any) => [r.abstract_id, { attendance: r.attendance }]),
+  );
+
+  const accountEmail = new Map<string, string>();
+  for (let page = 1; ; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    for (const u of data?.users ?? []) if (u.email) accountEmail.set(u.id, u.email);
+    if ((data?.users ?? []).length < 1000) break;
+  }
+  const profileName = new Map<string, string>();
+  for (const p of await pagedRows((f, t) => admin.from("profiles").select("id, full_name").order("id").range(f, t))) {
+    if (p.full_name) profileName.set(p.id, p.full_name);
+  }
+
+  const candidates = (decisions ?? []).filter((d: any) => d.abstract).map((d: any) => ({
+    id: d.abstract_id,
+    abstractNumber: d.abstract.abstract_number ?? null,
+    title: String(d.abstract.title ?? ""),
+    kind: d.decision,
+    authors: d.abstract.authors ?? [],
+    submitterEmail: accountEmail.get(d.abstract.submitted_by) ?? null,
+    submitterName: profileName.get(d.abstract.submitted_by) ?? null,
+    confirmed: !!d.confirmed_at,
+    emailed: !!d.emailed_at,
+    withdrawn: d.abstract.status === "withdrawn",
+    response: responseByAbstract.get(d.abstract_id) ?? null,
+  }));
+  const allTargets = unansweredReminderTargets(candidates);
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const recentLogs = await pagedRows((f, t) => admin.from("email_log")
+    .select("id, recipient_email, sent_at, status, kind").eq("kind", RESPONSE_REMINDER_KIND)
+    .gte("sent_at", since).order("id").range(f, t));
+  const recent = recentReminderRecipients(recentLogs);
+  const targets = allTargets.filter((t) => !recent.has(lower(t.to)));
+  const mails = groupByRecipient(targets).map((g) => ({
+    ...g,
+    mail: responseReminderEmail(g.items.map((it) => ({
+      abstractId: it.abstractId,
+      abstractNumber: it.abstractNumber,
+      title: it.title,
+      kind: it.kind,
+      firstName: it.name,
+      copy: it.copy,
+    }))),
+  }));
+  const pending = mails.map((g) => ({
+    to: g.to,
+    abstracts: g.items.map((it) => it.abstractNumber).filter((n): n is number => n != null).sort((x, y) => x - y),
+  }));
+  const abstracts = new Set(targets.map((t) => t.abstractId)).size;
+  const unanswered = new Set(allTargets.map((t) => t.abstractId)).size;
+  const suppressed = new Set(allTargets.filter((t) => recent.has(lower(t.to))).map((t) => lower(t.to))).size;
+  const { data: lastFailed } = await admin.from("email_log").select("sent_at, error")
+    .eq("kind", RESPONSE_REMINDER_KIND).eq("status", "failed").order("sent_at", { ascending: false }).limit(1);
+  const { data: lastSent } = await admin.from("email_log").select("sent_at")
+    .eq("kind", RESPONSE_REMINDER_KIND).eq("status", "sent").order("sent_at", { ascending: false }).limit(1);
+  const lastSentAt = lastSent?.[0]?.sent_at ?? null;
+  const lastFailure = lastFailed?.[0] ?? null;
+
+  if (statusOnly) return json({ emails: mails.length, abstracts, unanswered, suppressed, pending, lastFailed: lastFailure, lastSentAt });
+  if (dryRun) {
+    return json({
+      canSend: mails.length > 0,
+      emails: mails.length,
+      abstracts,
+      unanswered,
+      suppressed,
+      pending,
+      sample: mails[0]?.mail ?? null,
+      remaining: remainingBudget(await sentLast24h(admin), "bulk"),
+      lastFailed: lastFailure,
+      lastSentAt,
+    });
+  }
+
+  let sent = 0, failed = 0, skipped = 0, quota = false;
+  let budget = remainingBudget(await sentLast24h(admin), "bulk");
+  for (const g of mails) {
+    if (budget < 1 || quota) { skipped++; continue; }
+    const r = await fetch(`${GATEWAY_URL}/emails`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${lovKey}`, "X-Connection-Api-Key": resendKey },
+      body: JSON.stringify({ from: FROM_ADDRESS, reply_to: emailReplyTo(), to: [g.to], subject: g.mail.subject, html: html(g.mail.body) }),
+    });
+    const error = r.ok ? null : `[${r.status}] ${(await r.text()).slice(0, 300)}`;
+    if (r.status === 429) {
+      quota = true;
+      skipped++;
+      console.error("Participation reminder refused for quota:", error);
+      await admin.from("email_log").insert({ sent_by: uid, abstract_id: null, recipient_email: g.to, subject: g.mail.subject, kind: RESPONSE_REMINDER_KIND, status: "failed", error });
+      continue;
+    }
+    budget--;
+    if (r.ok) sent++; else { failed++; console.error("Participation reminder failed:", error); }
+    for (const it of g.items) {
+      await admin.from("email_log").insert({
+        sent_by: uid,
+        abstract_id: it.abstractId,
+        recipient_email: g.to,
+        subject: g.mail.subject,
+        kind: RESPONSE_REMINDER_KIND,
+        status: r.ok ? "sent" : "failed",
+        error,
+      });
+    }
+    await new Promise((res) => setTimeout(res, 600));
+  }
+  return json({ sent, failed, skipped, quota, remaining: budget, abstracts, emails: mails.length, unanswered, suppressed });
 }
 
 async function sendDecisions(admin: any, uid: string | null, b: any, lovKey: string, resendKey: string) {
